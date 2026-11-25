@@ -264,7 +264,9 @@ export default function FaceEmbeddingModal({ open, user, onClose, onSuccess }) {
             loading={submitting}
             onClick={handleSubmit}
           >
+
             Lưu thay đổi
+
           </Button>
         ) : null,
       ]}
@@ -280,11 +282,13 @@ export default function FaceEmbeddingModal({ open, user, onClose, onSuccess }) {
               icon={<CheckCircleOutlined />}
               title="Đã đăng ký khuôn mặt trong hệ thống"
               description={
+
                 !canEditExisting ? (
                   <Text type="secondary" style={{ fontSize: 12 }}>
                     Tài khoản vận hành chỉ có quyền xem dữ liệu đã đăng ký, không được ghi đè hoặc xóa.
                   </Text>
                 ) : null
+
               }
             />
           ) : (
@@ -299,6 +303,7 @@ export default function FaceEmbeddingModal({ open, user, onClose, onSuccess }) {
         </div>
 
         <Form form={form} layout="vertical" requiredMark="optional" disabled={!canSave}>
+
           {!loading && (
             <>
               <Card
@@ -406,6 +411,7 @@ export default function FaceEmbeddingModal({ open, user, onClose, onSuccess }) {
               )}
             </>
           )}
+
         </Form>
       </Spin>
     </Modal>
