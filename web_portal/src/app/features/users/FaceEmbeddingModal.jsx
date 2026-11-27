@@ -267,6 +267,7 @@ export default function FaceEmbeddingModal({ open, user, onClose, onSuccess }) {
 
             Lưu thay đổi
 
+
           </Button>
         ) : null,
       ]}
@@ -411,6 +412,8 @@ export default function FaceEmbeddingModal({ open, user, onClose, onSuccess }) {
               )}
             </>
           )}
+
+
 
         </Form>
       </Spin>
