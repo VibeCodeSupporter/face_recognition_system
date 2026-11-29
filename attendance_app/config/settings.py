@@ -9,6 +9,19 @@ APP_ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(APP_ROOT / ".env")
 
 CAMERA_INDEX = int(os.getenv("CAMERA_INDEX", "0"))
+DOOR_ENABLED = os.getenv("DOOR_ENABLED", "false").strip().lower() in {
+    "1", "true", "yes", "on"
+}
+DOOR_SERVO_GPIO = int(os.getenv("DOOR_SERVO_GPIO", "18"))
+DOOR_SERVO_CLOSED_ANGLE = float(os.getenv("DOOR_SERVO_CLOSED_ANGLE", "0"))
+DOOR_SERVO_OPEN_ANGLE = float(os.getenv("DOOR_SERVO_OPEN_ANGLE", "90"))
+DOOR_OPEN_DURATION_SECONDS = max(
+    0.1, float(os.getenv("DOOR_OPEN_DURATION_SECONDS", "5"))
+)
+
+BACKEND_BASE_URL = os.getenv("BACKEND_BASE_URL", "http://127.0.0.1:5000").strip().rstrip("/")
+BACKEND_API_KEY = os.getenv("BACKEND_API_KEY", "").strip()
+BACKEND_DEVICE_ID = os.getenv("BACKEND_DEVICE_ID", os.getenv("DEVICE_ID", "")).strip()
 
 FACE_DETECTOR_NAME = os.getenv("FACE_DETECTOR", "yunet")
 _model_path = os.getenv("FACE_DETECTOR_MODEL", "").strip()

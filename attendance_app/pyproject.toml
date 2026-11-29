@@ -14,6 +14,10 @@ dependencies = [
     "faiss-cpu==1.15.1",
     "python-dotenv>=1.2.4",
     "trackers>=2.6.1",
+    "httpx",
+    "websockets>=12",
+    "gpiozero>=2.0",
+    "pyroute2>=0.9; sys_platform == 'linux'",
 ]
 
 [build-system]

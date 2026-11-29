@@ -19,6 +19,7 @@ logger = logging.getLogger(__name__)
 class FaceMatch:
     employee_id: str
     name: str
+    employee_code: str
     squared_l2_distance: float
     pose: str
 
@@ -28,7 +29,8 @@ class VectorStore(Protocol):
         self,
         employee_id: str,
         name: str,
-        samples: list[tuple[str, np.ndarray]],
+        mean_vector: np.ndarray,
+        employee_code: str = "",
     ) -> None: ...
 
     def employee_exists(self, employee_id: str) -> bool: ...
@@ -66,64 +68,123 @@ class FaissVectorStore:
         self.threshold = float(threshold)
         self.index = self._new_index()
         self._last_save_succeeded = False
+        self._migrate_to_mean_front()
         self._load_or_rebuild()
 
     def _new_index(self):
         return self._faiss.IndexIDMap(self._faiss.IndexFlatL2(self.DIMENSION))
 
+    def _migrate_to_mean_front(self) -> None:
+        """Consolidate legacy pose rows into one mean vector labeled front."""
+        connection = self.database.connection
+        has_legacy_templates = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'face_templates'"
+        ).fetchone() is not None
+        employees = connection.execute(
+            "SELECT employee_id FROM employees ORDER BY employee_id"
+        ).fetchall()
+        changed = False
+        with connection:
+            for (employee_id,) in employees:
+                rows = connection.execute(
+                    """SELECT pose, vector, dimension FROM face_embeddings
+                       WHERE employee_id = ? ORDER BY id""",
+                    (employee_id,),
+                ).fetchall()
+                legacy_mean = None
+                if has_legacy_templates:
+                    legacy_mean = connection.execute(
+                        """SELECT vector, dimension FROM face_templates
+                           WHERE employee_id = ?""",
+                        (employee_id,),
+                    ).fetchone()
+
+                vectors: list[np.ndarray] = []
+                if legacy_mean and legacy_mean[1] == self.DIMENSION:
+                    candidate = np.frombuffer(legacy_mean[0], dtype=np.float32)
+                    if candidate.size == self.DIMENSION and np.isfinite(candidate).all():
+                        vectors = [candidate]
+                if not vectors:
+                    for _pose, raw_vector, dimension in rows:
+                        if dimension != self.DIMENSION:
+                            continue
+                        candidate = np.frombuffer(raw_vector, dtype=np.float32)
+                        if candidate.size != self.DIMENSION or not np.isfinite(candidate).all():
+                            continue
+                        norm = float(np.linalg.norm(candidate))
+                        if norm > 1e-12:
+                            vectors.append(candidate / norm)
+                if not vectors:
+                    continue
+
+                mean = np.mean(vectors, axis=0)
+                norm = float(np.linalg.norm(mean))
+                if norm <= 1e-12:
+                    continue
+                mean = np.asarray(mean / norm, dtype=np.float32)
+                existing_front = next((row for row in rows if row[0] == "front"), None)
+                already_single_mean = (
+                    len(rows) == 1
+                    and existing_front is not None
+                    and not legacy_mean
+                )
+                if not already_single_mean:
+                    connection.execute(
+                        """INSERT INTO face_embeddings
+                           (employee_id, pose, vector, dimension)
+                           VALUES (?, 'front', ?, ?)
+                           ON CONFLICT(employee_id, pose) DO UPDATE SET
+                             vector = excluded.vector, dimension = excluded.dimension""",
+                        (employee_id, mean.tobytes(), self.DIMENSION),
+                    )
+                    connection.execute(
+                        "DELETE FROM face_embeddings WHERE employee_id = ? AND pose <> 'front'",
+                        (employee_id,),
+                    )
+                    changed = True
+            if has_legacy_templates:
+                connection.execute("DROP TABLE face_templates")
+            if changed:
+                self._increment_data_revision()
+
     def add_employee(
         self,
         employee_id: str,
         name: str,
-        samples: list[tuple[str, np.ndarray]],
+        mean_vector: np.ndarray,
+        employee_code: str = "",
     ) -> None:
         employee_id = employee_id.strip()
+        employee_code = employee_code.strip()
         name = name.strip()
         if not employee_id or not name:
             raise ValueError("Employee ID and name are required")
-        if len(samples) != 5:
-            raise ValueError("Exactly five pose samples are required")
-        poses = [pose for pose, _ in samples]
-        if len(set(poses)) != 5:
-            raise ValueError("Each of the five pose labels must be unique")
-
-        prepared: list[tuple[str, np.ndarray]] = []
-        for pose, vector in samples:
-            value = np.asarray(vector, dtype=np.float32).reshape(-1)
-            if value.size != self.DIMENSION or not np.isfinite(value).all():
-                raise ValueError("Each embedding must be a finite 512-D vector")
-            norm = float(np.linalg.norm(value))
-            if norm <= 1e-12:
-                raise ValueError("Embedding vector cannot be zero")
-            prepared.append((pose, value / norm))
+        mean_value = np.asarray(mean_vector, dtype=np.float32).reshape(-1)
+        if mean_value.size != self.DIMENSION or not np.isfinite(mean_value).all():
+            raise ValueError("Mean embedding must be a finite 512-D vector")
+        mean_norm = float(np.linalg.norm(mean_value))
+        if mean_norm <= 1e-12:
+            raise ValueError("Mean embedding vector cannot be zero")
+        mean_value = mean_value / mean_norm
 
         with self.database.connection:
             self.database.connection.execute(
-                "INSERT INTO employees(employee_id, name) VALUES (?, ?)",
-                (employee_id, name),
+                "INSERT INTO employees(employee_id, name, employee_code) VALUES (?, ?, ?)",
+                (employee_id, name, employee_code),
             )
-            self.database.connection.executemany(
+            cursor = self.database.connection.execute(
                 """INSERT INTO face_embeddings
-                   (employee_id, pose, vector, dimension) VALUES (?, ?, ?, ?)""",
-                [
-                    (employee_id, pose, vector.tobytes(), self.DIMENSION)
-                    for pose, vector in prepared
-                ],
+                   (employee_id, pose, vector, dimension)
+                   VALUES (?, 'front', ?, ?)""",
+                (employee_id, mean_value.tobytes(), self.DIMENSION),
             )
             self._increment_data_revision()
 
-        rows = self.database.connection.execute(
-            """SELECT id, pose FROM face_embeddings
-               WHERE employee_id = ? ORDER BY id""",
-            (employee_id,),
-        ).fetchall()
-        vectors_by_pose = {pose: vector for pose, vector in prepared}
-        ids = np.asarray([row_id for row_id, _ in rows], dtype=np.int64)
-        vectors = np.ascontiguousarray(
-            [vectors_by_pose[pose] for _, pose in rows], dtype=np.float32
-        )
         try:
-            self.index.add_with_ids(vectors, ids)
+            self.index.add_with_ids(
+                np.ascontiguousarray([mean_value], dtype=np.float32),
+                np.asarray([cursor.lastrowid], dtype=np.int64),
+            )
             self._save_index()
         except Exception:
             # SQLite is the source of truth. Restore a usable in-memory index
@@ -180,7 +241,7 @@ class FaissVectorStore:
         if vector_id < 0 or distance > self.threshold:
             return None
         row = self.database.connection.execute(
-            """SELECT e.employee_id, p.name, e.pose
+            """SELECT e.employee_id, p.name, p.employee_code, e.pose
                FROM face_embeddings e JOIN employees p USING(employee_id)
                WHERE e.id = ?""",
             (vector_id,),
@@ -189,8 +250,8 @@ class FaissVectorStore:
             # This can happen if another process changed SQLite directly.
             self._load_or_rebuild()
             return None
-        employee_id, name, pose = row
-        return FaceMatch(employee_id, name, distance, pose)
+        employee_id, name, employee_code, pose = row
+        return FaceMatch(employee_id, name, employee_code, distance, pose)
 
     def rebuild(self) -> int:
         """Recreate the persisted index from SQLite for manual maintenance."""

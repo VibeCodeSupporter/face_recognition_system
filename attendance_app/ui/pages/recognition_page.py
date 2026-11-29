@@ -2,6 +2,7 @@
 
 from datetime import datetime
 from pathlib import Path
+import logging
 import time
 import numpy as np
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
@@ -22,14 +23,18 @@ from PyQt6.QtWidgets import (
 from camera.frame_worker import FrameWorker
 from config import settings
 from config.settings import FACE_MATCH_THRESHOLD
+from hardware.door_controller import DoorController
 from recognition.recognition_controller import RecognitionController
 from recognition.recognition_service import RecognitionService
 from ui.widgets.camera_view import CameraView
 from ui.guidance_aggregator import GuidanceAggregator
 
+logger = logging.getLogger(__name__)
+
 
 class RecognitionPage(QWidget):
     register_requested = pyqtSignal()
+    access_log_created = pyqtSignal()
 
     def __init__(self, recognition_service: RecognitionService | None = None, parent=None) -> None:
         super().__init__(parent)
@@ -48,6 +53,9 @@ class RecognitionPage(QWidget):
         self._recognition_in_flight = False
         self._no_face_since: float | None = None
         self._result_face_qimage: QImage | None = None
+        self.door_open = False
+        self.door_hardware_error: str | None = None
+        self.door_controller: DoorController | None = None
         self.recognition_controller = (
             RecognitionController(recognition_service, self)
             if recognition_service is not None
@@ -57,6 +65,19 @@ class RecognitionPage(QWidget):
             self.recognition_controller.result_ready.connect(self._recognition_ready)
             self.recognition_controller.error.connect(self._embedding_error)
         self._build_ui()
+        try:
+            self.door_controller = DoorController(
+                enabled=settings.DOOR_ENABLED,
+                gpio_pin=settings.DOOR_SERVO_GPIO,
+                closed_angle=settings.DOOR_SERVO_CLOSED_ANGLE,
+                open_angle=settings.DOOR_SERVO_OPEN_ANGLE,
+            )
+        except Exception as error:
+            self.door_hardware_error = str(error)
+            logger.exception("Door controller initialization failed")
+        self.door_timer = QTimer(self)
+        self.door_timer.setSingleShot(True)
+        self.door_timer.timeout.connect(self._close_door)
         self.guidance_timer = QTimer(self)
         self.guidance_timer.setInterval(
             round(settings.RECOGNITION_UI_UPDATE_INTERVAL_SECONDS * 1000)
@@ -289,9 +310,94 @@ class RecognitionPage(QWidget):
         self.worker.start()
 
     def stop_camera(self) -> None:
+        if self.door_open:
+            self._close_door()
         if self.worker is not None and self.worker.isRunning():
             self.worker.stop()
             self.worker.wait(2000)
+
+    def _open_door(self) -> None:
+        if self.door_open:
+            logger.debug("Door is already open; ignoring duplicate open command")
+            return
+        if not settings.DOOR_ENABLED:
+            logger.info("Recognition succeeded; door remains closed because DOOR_ENABLED=false")
+            return
+        if self.door_hardware_error:
+            logger.error("Recognition succeeded, but door controller is unavailable: %s", self.door_hardware_error)
+            self.camera_status.setText(f"Door controller unavailable: {self.door_hardware_error}")
+            self.camera_status.setProperty("state", "error")
+            self.camera_status.style().unpolish(self.camera_status)
+            self.camera_status.style().polish(self.camera_status)
+            return
+        if self.door_controller is None:
+            logger.error("Recognition succeeded, but no door controller is configured")
+            return
+        try:
+            opened = self.door_controller.open_door()
+        except Exception as error:
+            self.door_hardware_error = str(error)
+            logger.exception("Failed to command door servo open")
+            self.camera_status.setText(f"Door controller unavailable: {error}")
+            self.camera_status.setProperty("state", "error")
+            self.camera_status.style().unpolish(self.camera_status)
+            self.camera_status.style().polish(self.camera_status)
+            return
+        if not opened:
+            logger.error("Door controller did not open the door")
+            return
+        self.door_open = True
+        if self.worker is not None:
+            self.worker.set_detection_paused(True)
+        self.register_button.setEnabled(False)
+        self.camera_status.setText(
+            f"Door open; detection paused for {settings.DOOR_OPEN_DURATION_SECONDS:g}s"
+        )
+        logger.info(
+            "Door opened after successful recognition; pausing detection for %.2f seconds",
+            settings.DOOR_OPEN_DURATION_SECONDS,
+        )
+        self.door_timer.start(round(settings.DOOR_OPEN_DURATION_SECONDS * 1000))
+
+    def _close_door(self) -> None:
+        if not self.door_open:
+            return
+        self.door_timer.stop()
+        close_error = None
+        try:
+            if self.door_controller is not None:
+                self.door_controller.close_door()
+        except Exception as error:
+            close_error = str(error)
+        finally:
+            self.door_open = False
+            if self.worker is not None:
+                self.worker.set_detection_paused(False)
+            self.register_button.setEnabled(True)
+        if close_error:
+            logger.error("Door close failed: %s", close_error)
+            self.camera_status.setText(f"Door close failed: {close_error}")
+            self.camera_status.setProperty("state", "error")
+            self.camera_status.style().unpolish(self.camera_status)
+            self.camera_status.style().polish(self.camera_status)
+        elif self.worker is not None and self.worker.isRunning():
+            logger.info("Door open duration elapsed; detection resumed")
+            self.camera_status.setText("Camera live; resuming detection")
+            self.camera_status.setProperty("state", "")
+            self.camera_status.style().unpolish(self.camera_status)
+            self.camera_status.style().polish(self.camera_status)
+            self.camera_status.setProperty("state", "")
+            self.camera_status.style().unpolish(self.camera_status)
+            self.camera_status.style().polish(self.camera_status)
+
+    def shutdown_door(self) -> None:
+        if self.door_open:
+            self._close_door()
+        if self.door_controller is not None:
+            try:
+                self.door_controller.shutdown()
+            except Exception:
+                pass
 
     def capture_image(self) -> None:
         image = self.camera_view.captured_roi_image()
@@ -356,6 +462,13 @@ class RecognitionPage(QWidget):
             self._result_event_until = time.monotonic() + cooldown
             already_seen = match.employee_id in self.recognized_employee_ids
             self.recognized_employee_ids.add(match.employee_id)
+            if not already_seen:
+                logger.info(
+                    "Recognition succeeded for employee_id=%s, employee_code=%s",
+                    match.employee_id, match.employee_code or "(empty)",
+                )
+                self._record_access_log(match)
+                self._open_door()
             image = np.ascontiguousarray(result.aligned_rgb)
             height, width = image.shape[:2]
             qimage = QImage(
@@ -372,14 +485,17 @@ class RecognitionPage(QWidget):
                 "threshold",
                 FACE_MATCH_THRESHOLD,
             )
+            employee_code_display = match.employee_code or "Ch\u01b0a c\u00f3 m\u00e3"
             self._set_result_state(
-                f"Đã nhận diện rồi: {match.name} ({match.employee_id})"
+                f"\u0110\u00e3 nh\u1eadn di\u1ec7n r\u1ed3i: {match.name} ({employee_code_display})"
                 if already_seen
                 else "Nhận diện thành công",
                 "#81e6b0",
             )
             self.result_name.setText(f"Tên: {match.name}")
-            self.result_id.setText(f"ID: {match.employee_id}")
+            self.result_id.setText(
+                f"M\u00e3 nh\u00e2n vi\u00ean: {employee_code_display}"
+            )
             self.result_score.setText(
                 f"Squared L2 (0–4, càng thấp càng giống): {match.squared_l2_distance:.3f}"
             )
@@ -388,9 +504,30 @@ class RecognitionPage(QWidget):
                 f"Người này đã được nhận diện trong lượt hiện tại · "
                 f"squared L2 {match.squared_l2_distance:.3f}"
                 if already_seen
-                else f"Đã nhận diện {match.name} ({match.employee_id}) · "
+                else f"\u0110\u00e3 nh\u1eadn di\u1ec7n {match.name} ({employee_code_display}) \u00b7 "
                 f"squared L2 {match.squared_l2_distance:.3f}"
             )
+
+    def _record_access_log(self, match) -> None:
+        if self.recognition_service is None:
+            return
+        try:
+            # Squared L2 for normalized 512-D vectors lies in [0, 4]. This is
+            # a display similarity score, not a calibrated probability.
+            confidence = max(
+                0.0,
+                min(100.0, (1.0 - match.squared_l2_distance / 4.0) * 100.0),
+            )
+            database = self.recognition_service.vector_store.database
+            database.create_access_log(
+                match.employee_id,
+                settings.BACKEND_DEVICE_ID,
+                round(confidence, 2),
+            )
+        except Exception as error:
+            self.embedding_status.setText(f"Could not save access log locally: {error}")
+            return
+        self.access_log_created.emit()
 
     def _embedding_preview(self, result) -> None:
         self._recognition_in_flight = False
@@ -428,6 +565,11 @@ class RecognitionPage(QWidget):
 
     def _on_frame(self, image, detections, quality_result) -> None:
         self.capture_button.setEnabled(True)
+        if self.door_open:
+            self.camera_status.setText(
+                f"Door open; detection paused for {settings.DOOR_OPEN_DURATION_SECONDS:g}s"
+            )
+            return
         previous_track_id = self.current_track_id
         self.current_face_count = len(detections)
         self.current_track_id = detections[0].track_id if len(detections) == 1 else None
@@ -471,6 +613,8 @@ class RecognitionPage(QWidget):
 
     def _on_guidance_result(self, event) -> None:
         frame_id, timestamp, outcome, track_id, message = event
+        if self.door_open:
+            return
         self.guidance_aggregator.add(timestamp, outcome, track_id, message)
         if outcome == "ALL_PASS":
             self._recognition_in_flight = True
