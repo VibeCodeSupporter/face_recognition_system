@@ -6,6 +6,10 @@ from registration.registration_service import RegistrationService
 from storage.vector_store import FaissVectorStore
 from ui.pages.recognition_page import RecognitionPage
 from ui.pages.registration_page import RegistrationPage
+from sync.access_log_uploader import AccessLogUploader
+from config import settings
+from sync.sync_service import DeviceSyncService
+from sync.network_event_monitor import NetworkEventMonitor
 
 class MainWindow(QMainWindow):
     def __init__(self) -> None:
@@ -21,6 +25,39 @@ class MainWindow(QMainWindow):
         self.registration_page = RegistrationPage(
             RegistrationService(self.vector_store), self
         )
+        self.device_sync_service = DeviceSyncService(
+            self.vector_store.database, self
+        )
+        self.device_sync_service.new_session_triggered.connect(
+            self.registration_page.on_registration_session_received
+        )
+        self.device_sync_service.connection_changed.connect(
+            lambda connected: print(
+                "[Registration WebSocket] " + ("connected" if connected else "disconnected")
+            )
+        )
+        self.device_sync_service.start()
+        self.access_log_uploader = None
+        self.network_event_monitor = None
+        if settings.BACKEND_API_KEY and settings.BACKEND_DEVICE_ID:
+            self.access_log_uploader = AccessLogUploader(
+                self.vector_store.database.path, self
+            )
+            self.recognition_page.access_log_created.connect(
+                self.access_log_uploader.notify_new_logs
+            )
+            self.access_log_uploader.status_changed.connect(
+                lambda message: print(f"[Access log sync] {message}")
+            )
+            self.access_log_uploader.start()
+            self.network_event_monitor = NetworkEventMonitor(self)
+            self.network_event_monitor.network_changed.connect(
+                self.access_log_uploader.notify_new_logs
+            )
+            self.network_event_monitor.network_changed.connect(
+                self.registration_page._start_enrollment_sync
+            )
+            self.network_event_monitor.start()
         self.pages = QStackedWidget(self)
         self.pages.addWidget(self.recognition_page)
         self.pages.addWidget(self.registration_page)
@@ -118,6 +155,13 @@ class MainWindow(QMainWindow):
         self.recognition_page.start_camera()
 
     def closeEvent(self, event) -> None:
+        self.device_sync_service.stop()
+        if self.network_event_monitor is not None:
+            self.network_event_monitor.stop()
+        if self.access_log_uploader is not None:
+            self.access_log_uploader.stop()
+            self.access_log_uploader.wait(9000)
         self.recognition_page.stop_camera()
+        self.recognition_page.shutdown_door()
         self.registration_page.stop_camera()
         super().closeEvent(event)

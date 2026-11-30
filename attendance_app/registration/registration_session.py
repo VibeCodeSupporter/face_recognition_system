@@ -21,13 +21,19 @@ class RegistrationSession:
         self.service = service
         self.samples: list[EnrollmentSample] = []
         self.employee_id = ""
+        self.session_id = ""
         self.name = ""
+        self.employee_code = ""
         self.saved_path: Path | None = None
 
-    def begin(self, employee_id: str, name: str) -> None:
+    def begin(
+        self, user_id: str, name: str, session_id: str = "", employee_code: str = ""
+    ) -> None:
         self.reset()
-        self.employee_id = employee_id.strip()
+        self.employee_id = user_id.strip()
+        self.session_id = session_id.strip()
         self.name = name.strip()
+        self.employee_code = employee_code.strip()
 
     @property
     def current_pose(self) -> str | None:
@@ -49,7 +55,9 @@ class RegistrationSession:
         if self.complete:
             try:
                 self.saved_path = self.service.register(
-                    self.employee_id, self.name, self.samples
+                    self.employee_id, self.name, self.samples,
+                    employee_code=self.employee_code,
+                    session_id=self.session_id,
                 )
             except Exception:
                 self.samples.pop()
@@ -59,5 +67,7 @@ class RegistrationSession:
     def reset(self) -> None:
         self.samples.clear()
         self.employee_id = ""
+        self.session_id = ""
         self.name = ""
+        self.employee_code = ""
         self.saved_path = None

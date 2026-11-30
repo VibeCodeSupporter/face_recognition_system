@@ -1,15 +1,17 @@
 ﻿from __future__ import annotations
 
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import QTimer, Qt, pyqtSignal, pyqtSlot
 from PyQt6.QtWidgets import (
-    QBoxLayout, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
-    QProgressBar, QPushButton, QVBoxLayout, QWidget,
+    QBoxLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
+    QProgressBar, QPushButton, QSizePolicy, QVBoxLayout, QWidget,
 )
 
 from camera.frame_worker import FrameWorker
+from config import settings
 from registration.registration_flow import RegistrationFrameStatus
 from registration.registration_session import RegistrationSession
 from registration.registration_service import RegistrationService
+from sync.enrollment_sync import EnrollmentSyncWorker, prepare_enrollment_sync_jobs
 from ui.widgets.camera_view import CameraView
 
 
@@ -23,9 +25,14 @@ class RegistrationPage(QWidget):
         self.registration_service = registration_service
         self.session = RegistrationSession(registration_service)
         self.worker: FrameWorker | None = None
+        self.enrollment_sync_worker: EnrollmentSyncWorker | None = None
+        self._enrollment_sync_requested = False
         self.enrollment_started = False
+        self.token_verified = False
         self._build_ui()
         self._refresh_step()
+        # Resume enrollment uploads left in the local outbox by an earlier run.
+        QTimer.singleShot(0, self._start_enrollment_sync)
 
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
@@ -35,7 +42,7 @@ class RegistrationPage(QWidget):
         title_block = QVBoxLayout()
         title = QLabel("Register a face")
         title.setObjectName("pageTitle")
-        subtitle = QLabel("Enroll five pose embeddings to the device's local gallery")
+        subtitle = QLabel("Capture five pose samples; the local gallery uses their mean embedding")
         subtitle.setObjectName("mutedText")
         title_block.addWidget(title)
         title_block.addWidget(subtitle)
@@ -47,16 +54,58 @@ class RegistrationPage(QWidget):
         heading.addWidget(self.back_button)
         layout.addLayout(heading)
 
-        identity_form = QFormLayout()
-        self.employee_id = QLineEdit()
-        self.employee_id.setPlaceholderText("e.g. E001")
-        self.employee_name = QLineEdit()
-        self.employee_name.setPlaceholderText("Employee name")
-        self.employee_id.returnPressed.connect(self._check_employee_id)
-        self.employee_name.returnPressed.connect(self._start_enrollment)
-        identity_form.addRow("Employee ID", self.employee_id)
-        identity_form.addRow("Name", self.employee_name)
-        layout.addLayout(identity_form)
+        self.token_panel = QWidget()
+        self.token_panel.setMinimumHeight(460)
+        self.token_panel.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
+        )
+        token_panel_layout = QVBoxLayout(self.token_panel)
+        token_panel_layout.addStretch(1)
+        token_card = QWidget()
+        token_card.setObjectName("registrationTokenCard")
+        token_card.setMaximumWidth(520)
+        token_card.setStyleSheet(
+            "QWidget#registrationTokenCard { background: #151d28; "
+            "border: 1px solid #2c3745; border-radius: 16px; }"
+        )
+        token_layout = QVBoxLayout(token_card)
+        token_layout.setContentsMargins(32, 30, 32, 30)
+        token_layout.setSpacing(16)
+        token_title = QLabel("X\u00e1c th\u1ef1c phi\u00ean \u0111\u0103ng k\u00fd")
+        token_title.setObjectName("pageTitle")
+        token_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        token_layout.addWidget(token_title)
+        token_hint = QLabel("Nh\u1eadp m\u00e3 nh\u00e2n vi\u00ean c\u00f3 phi\u00ean \u0111\u0103ng k\u00fd c\u00f2n h\u1ea1n.")
+        token_hint.setObjectName("mutedText")
+        token_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        token_hint.setWordWrap(True)
+        token_layout.addWidget(token_hint)
+        self.token_input = QLineEdit()
+        self.token_input.setPlaceholderText("M\u00e3 nh\u00e2n vi\u00ean (v\u00ed d\u1ee5 NV001)")
+        self.token_input.setEchoMode(QLineEdit.EchoMode.Password)
+        self.token_input.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.token_input.setMinimumHeight(58)
+        self.token_input.setStyleSheet(
+            "QLineEdit { background: #0c1118; border: 1px solid #52647a; "
+            "border-radius: 10px; padding: 8px 14px; font-size: 21px; }"
+            "QLineEdit:focus { border: 2px solid #3978f6; }"
+        )
+        self.token_input.returnPressed.connect(self._verify_token)
+        token_layout.addWidget(self.token_input)
+        self.verify_token_button = QPushButton("X\u00e1c th\u1ef1c m\u00e3 nh\u00e2n vi\u00ean")
+        self.verify_token_button.setObjectName("primaryButton")
+        self.verify_token_button.setMinimumHeight(48)
+        self.verify_token_button.clicked.connect(self._verify_token)
+        token_layout.addWidget(
+            self.verify_token_button, alignment=Qt.AlignmentFlag.AlignHCenter
+        )
+        self.token_status = QLabel("\u0110ang ch\u1edd phi\u00ean \u0111\u0103ng k\u00fd t\u1eeb BE qua WebSocket...")
+        self.token_status.setObjectName("mutedText")
+        self.token_status.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        token_layout.addWidget(self.token_status)
+        token_panel_layout.addWidget(token_card, alignment=Qt.AlignmentFlag.AlignHCenter)
+        token_panel_layout.addStretch(1)
+        layout.addWidget(self.token_panel, 1)
 
         self.camera_view = CameraView()
         layout.addWidget(self.camera_view, 1)
@@ -91,16 +140,82 @@ class RegistrationPage(QWidget):
 
         actions = QHBoxLayout()
         actions.addStretch()
-        self.start_button = QPushButton("Bắt đầu đăng ký")
-        self.start_button.setObjectName("primaryButton")
-        self.start_button.clicked.connect(self._start_enrollment)
-        actions.addWidget(self.start_button)
         self.reset_button = QPushButton("Reset enrollment")
         self.reset_button.clicked.connect(self._reset_enrollment)
         actions.addWidget(self.reset_button)
         layout.addLayout(actions)
         self._heading_layout = heading
         self._actions_layout = actions
+        self._gated_widgets = (
+            self.camera_view,
+            self.step_label,
+            self.instruction,
+            self.progress,
+            self.guidance,
+            self.quality_details,
+            self.embedding_status,
+            self.fas_status,
+            self.reset_button,
+        )
+        self._set_token_verified(False)
+
+    def _set_token_verified(self, verified: bool) -> None:
+        self.token_verified = verified
+        self.token_panel.setVisible(not verified)
+        for widget in self._gated_widgets:
+            widget.setVisible(verified)
+
+    def on_registration_session_received(self, session: dict) -> None:
+        if not self.token_verified:
+            employee_code = str(session.get("user_code", "")).strip()
+            if employee_code:
+                self.token_status.setText(
+                    f"\u0110\u00e3 nh\u1eadn phi\u00ean cho m\u00e3 nh\u00e2n vi\u00ean {employee_code}. Nh\u1eadp m\u00e3 \u0111\u1ec3 m\u1edf capture."
+                )
+            else:
+                self.token_status.setText(
+                    "\u0110\u00e3 l\u01b0u phi\u00ean \u0111\u0103ng k\u00fd; kh\u00f4ng l\u1ea5y \u0111\u01b0\u1ee3c m\u00e3 nh\u00e2n vi\u00ean t\u1eeb BE."
+                )
+
+    @pyqtSlot()
+    def _start_enrollment_sync(self) -> None:
+        if self.enrollment_sync_worker is not None and self.enrollment_sync_worker.isRunning():
+            self._enrollment_sync_requested = True
+            return
+        database = self.registration_service.vector_store.database
+        try:
+            jobs = prepare_enrollment_sync_jobs(database)
+        except Exception as error:
+            self.token_status.setText(f"Could not prepare enrollment sync: {error}")
+            return
+        if not jobs:
+            return
+        self.enrollment_sync_worker = EnrollmentSyncWorker(jobs, self)
+        self.enrollment_sync_worker.finished_with_result.connect(self._on_enrollment_sync_finished)
+        self.enrollment_sync_worker.start()
+        if not self.token_verified:
+            self.token_status.setText(f"Syncing {len(jobs)} enrollment(s) to BE...")
+
+    def _on_enrollment_sync_finished(self, result: dict) -> None:
+        database = self.registration_service.vector_store.database
+        for session_id in result.get("synced", []):
+            database.complete_registration_sync(session_id, settings.BACKEND_DEVICE_ID)
+        errors = result.get("errors", [])
+        if errors:
+            message = (
+                "Enrollment is saved locally, but upload to BE failed. "
+                "It is marked as not yet synced for a later network sync.\n\n"
+                f"{errors[0]}"
+            )
+            self.token_status.setText(message.replace("\n", " "))
+            QMessageBox.warning(self, "BE upload failed", message)
+        elif result.get("synced"):
+            self.token_status.setText(
+                f"Synced {len(result['synced'])} enrollment(s) to BE; sessions marked completed."
+            )
+        if self._enrollment_sync_requested:
+            self._enrollment_sync_requested = False
+            QTimer.singleShot(0, self._start_enrollment_sync)
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
@@ -119,8 +234,10 @@ class RegistrationPage(QWidget):
         self.layout().setSpacing(6 if compact else 8)
 
     def start_camera(self) -> None:
+        if not self.token_verified:
+            self.camera_view.setText("Nh\u1eadp m\u00e3 nh\u00e2n vi\u00ean c\u00f3 phi\u00ean \u0111\u0103ng k\u00fd c\u00f2n hi\u1ec7u l\u1ef1c \u0111\u1ec3 ti\u1ebfp t\u1ee5c.")
+            return
         if not self.enrollment_started:
-            self.camera_view.setText("Nhập ID và tên rồi nhấn Enter để bắt đầu đăng ký.")
             return
         self._start_camera_worker()
 
@@ -165,60 +282,46 @@ class RegistrationPage(QWidget):
             else "Đang chờ ảnh đạt chất lượng để tự chụp."
         )
 
-    def _employee_id_exists(self, employee_id: str) -> bool | None:
-        try:
-            return self.registration_service.employee_id_exists(employee_id)
-        except Exception as error:
-            QMessageBox.critical(self, "Employee lookup failed", str(error))
-            return None
+    def _verify_token(self) -> None:
+        employee_code = self.token_input.text().strip()
+        if not employee_code:
+            self.token_status.setText("Nh\u1eadp m\u00e3 nh\u00e2n vi\u00ean.")
+            self.token_input.setFocus()
+            return
+        if not settings.BACKEND_DEVICE_ID:
+            self.token_status.setText("BACKEND_DEVICE_ID is not configured.")
+            return
 
-    def _check_employee_id(self) -> None:
-        employee_id = self.employee_id.text().strip()
-        if not employee_id:
-            self.guidance.setText("Enter an employee ID first.")
-            self.employee_id.setFocus()
-            return
-        exists = self._employee_id_exists(employee_id)
-        if exists is None:
-            return
-        if exists:
-            QMessageBox.warning(
-                self, "Employee ID already registered",
-                f"Employee ID {employee_id} already exists. Enter a different ID.",
+        database = self.registration_service.vector_store.database
+        session = database.get_pending_registration_session_by_employee_code(
+            employee_code, settings.BACKEND_DEVICE_ID
+        )
+        if session is None:
+            self.token_status.setText(
+                "M\u00e3 nh\u00e2n vi\u00ean kh\u00f4ng c\u00f3 phi\u00ean pending tr\u00ean device n\u00e0y ho\u1eb7c phi\u00ean \u0111\u00e3 h\u1ebft h\u1ea1n."
             )
-            self.employee_id.setFocus()
-            self.employee_id.selectAll()
+            self.token_input.selectAll()
+            self.token_input.setFocus()
             return
-        self.employee_name.setFocus()
+        user_id = session["user_id"]
+        if self.registration_service.employee_id_exists(user_id):
+            self.token_status.setText("This user is already enrolled locally.")
+            self.token_input.selectAll()
+            self.token_input.setFocus()
+            return
 
-    def _start_enrollment(self) -> None:
-        if self.enrollment_started:
-            return
-        employee_id = self.employee_id.text().strip()
-        name = self.employee_name.text().strip()
-        if not employee_id or not name:
-            self.guidance.setText("Nhập mã nhân viên và tên để bắt đầu đăng ký.")
-            (self.employee_id if not employee_id else self.employee_name).setFocus()
-            return
-        exists = self._employee_id_exists(employee_id)
-        if exists is None:
-            return
-        if exists:
-            QMessageBox.warning(
-                self, "Employee ID already registered",
-                f"Employee ID {employee_id} already exists. Enter a different ID.",
-            )
-            self.employee_id.setFocus()
-            self.employee_id.selectAll()
-            return
+        local_name = session.get("employee_name") or f"User {user_id[:8]}"
+        self.session.begin(
+            user_id,
+            local_name,
+            session_id=session["id"],
+            employee_code=session.get("employee_code", ""),
+        )
         self.enrollment_started = True
-        self.session.begin(employee_id, name)
-        self.employee_id.setEnabled(False)
-        self.employee_name.setEnabled(False)
-        self.start_button.setEnabled(False)
+        self._set_token_verified(True)
         self.back_button.setEnabled(False)
-        self.guidance.setText("Đang khởi tạo camera và model…")
-        self.camera_view.setText("Đang khởi tạo camera và model…")
+        self.guidance.setText("Session confirmed. Starting capture...")
+        self.camera_view.setText("Starting camera and models...")
         self._start_camera_worker()
 
     def _on_frame(self, image, detections, result) -> None:
@@ -271,22 +374,30 @@ class RegistrationPage(QWidget):
                 self._start_camera_worker()
             return
         if self.session.complete:
+            database = self.registration_service.vector_store.database
+            database.queue_registration_sync(
+                self.session.session_id,
+                self.session.employee_id,
+                settings.BACKEND_DEVICE_ID,
+            )
+            database.delete_registration_session(
+                self.session.session_id, settings.BACKEND_DEVICE_ID
+            )
             self._refresh_step(captured_pose)
             self.stop_camera()
             QMessageBox.information(
                 self, "Registration complete",
-                f"{self.session.name} ({self.session.employee_id}) was saved locally with five embeddings.\n"
-                f"Aligned images: {saved_path}",
+                f"{self.session.name} ({self.session.employee_id}) was saved locally with one mean embedding.\n"
+                f"Five aligned pose images: {saved_path}",
             )
             self.session.reset()
-            self.employee_id.clear()
-            self.employee_name.clear()
+            self.token_input.clear()
             self.enrollment_started = False
-            self.employee_id.setEnabled(True)
-            self.employee_name.setEnabled(True)
-            self.start_button.setEnabled(True)
             self.back_button.setEnabled(True)
             self.reset_button.setEnabled(True)
+            self._set_token_verified(False)
+            self.token_status.setText("Saved locally; sending embedding and frontal image to BE...")
+            self._start_enrollment_sync()
             self._refresh_step()
             return
         self._refresh_step(captured_pose)
@@ -307,16 +418,20 @@ class RegistrationPage(QWidget):
         self.fas_status.setText(f"FAS unavailable · {message}")
 
     def _reset_enrollment(self) -> None:
+        session_id = self.session.session_id
+        user_id = self.session.employee_id
+        local_name = self.session.name
+        employee_code = self.session.employee_code
+        if not session_id or not user_id:
+            return
         self.stop_camera()
-        self.session.reset()
-        self.enrollment_started = False
-        self.employee_id.setEnabled(True)
-        self.employee_name.setEnabled(True)
-        self.start_button.setEnabled(True)
-        self.back_button.setEnabled(True)
-        self.reset_button.setEnabled(True)
+        self.session.begin(
+            user_id, local_name, session_id=session_id, employee_code=employee_code
+        )
+        self.enrollment_started = True
         self._refresh_step()
-        self.camera_view.setText("Nhập ID và tên rồi nhấn Enter để bắt đầu đăng ký.")
+        self.camera_view.setText("Restarting capture for the same session...")
+        self._start_camera_worker()
 
     def _camera_error(self, message: str) -> None:
         self.guidance.setText(message)
@@ -327,9 +442,9 @@ class RegistrationPage(QWidget):
         self.stop_camera()
         self.session.reset()
         self.enrollment_started = False
-        self.employee_id.setEnabled(True)
-        self.employee_name.setEnabled(True)
-        self.start_button.setEnabled(True)
+        self.token_input.clear()
+        self.token_status.setText("Nh\u1eadp m\u00e3 nh\u00e2n vi\u00ean c\u00f3 phi\u00ean pending \u0111\u1ec3 x\u00e1c th\u1ef1c.")
+        self._set_token_verified(False)
         self.back_requested.emit()
 
     def _detector_error(self, message: str) -> None:
