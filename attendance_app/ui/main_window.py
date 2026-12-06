@@ -115,8 +115,8 @@ class MainWindow(QMainWindow):
         minimum_width = min(480, area.width())
         minimum_height = min(320, area.height())
         self.setMinimumSize(minimum_width, minimum_height)
-        width = min(1360, max(minimum_width, int(area.width() * 0.94)))
-        height = min(820, max(minimum_height, int(area.height() * 0.92)))
+        width = min(area.width(), max(minimum_width, int(area.width() * 0.98)))
+        height = min(area.height(), max(minimum_height, int(area.height() * 0.98)))
         self.setGeometry(
             area.x() + (area.width() - width) // 2,
             area.y() + (area.height() - height) // 2,
