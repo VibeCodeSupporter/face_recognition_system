@@ -55,7 +55,7 @@ class RegistrationPage(QWidget):
         layout.addLayout(heading)
 
         self.token_panel = QWidget()
-        self.token_panel.setMinimumHeight(460)
+        self.token_panel.setMinimumHeight(0)
         self.token_panel.setSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
         )
@@ -69,8 +69,8 @@ class RegistrationPage(QWidget):
             "border: 1px solid #2c3745; border-radius: 16px; }"
         )
         token_layout = QVBoxLayout(token_card)
-        token_layout.setContentsMargins(32, 30, 32, 30)
-        token_layout.setSpacing(16)
+        token_layout.setContentsMargins(16, 14, 16, 14)
+        token_layout.setSpacing(8)
         token_title = QLabel("X\u00e1c th\u1ef1c phi\u00ean \u0111\u0103ng k\u00fd")
         token_title.setObjectName("pageTitle")
         token_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -84,7 +84,7 @@ class RegistrationPage(QWidget):
         self.token_input.setPlaceholderText("M\u00e3 nh\u00e2n vi\u00ean (v\u00ed d\u1ee5 NV001)")
         self.token_input.setEchoMode(QLineEdit.EchoMode.Password)
         self.token_input.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.token_input.setMinimumHeight(58)
+        self.token_input.setMinimumHeight(42)
         self.token_input.setStyleSheet(
             "QLineEdit { background: #0c1118; border: 1px solid #52647a; "
             "border-radius: 10px; padding: 8px 14px; font-size: 21px; }"
@@ -94,7 +94,7 @@ class RegistrationPage(QWidget):
         token_layout.addWidget(self.token_input)
         self.verify_token_button = QPushButton("X\u00e1c th\u1ef1c m\u00e3 nh\u00e2n vi\u00ean")
         self.verify_token_button.setObjectName("primaryButton")
-        self.verify_token_button.setMinimumHeight(48)
+        self.verify_token_button.setMinimumHeight(40)
         self.verify_token_button.clicked.connect(self._verify_token)
         token_layout.addWidget(
             self.verify_token_button, alignment=Qt.AlignmentFlag.AlignHCenter
@@ -232,6 +232,9 @@ class RegistrationPage(QWidget):
             margin, 10 if compact else 16, margin, 10 if compact else 16
         )
         self.layout().setSpacing(6 if compact else 8)
+        if self.height() < 620:
+            self.layout().setContentsMargins(8, 6, 8, 6)
+            self.layout().setSpacing(4)
 
     def start_camera(self) -> None:
         if not self.token_verified:

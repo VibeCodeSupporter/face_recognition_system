@@ -196,10 +196,18 @@ class RecognitionPage(QWidget):
         layout.addWidget(self.last_capture)
         self._heading_layout = heading
         self._footer_layout = footer
+        self._compact_details = (
+            self.quality_details,
+            self.embedding_status,
+            self.fas_status,
+            self.rebuild_index_button,
+            self.capture_button,
+            self.last_capture,
+        )
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
-        narrow = self.width() < 980
+        narrow = self.width() < 900
         direction = (
             QBoxLayout.Direction.TopToBottom
             if narrow
@@ -230,8 +238,20 @@ class RecognitionPage(QWidget):
             self._preview_splitter.setSizes(
                 [round(extent * 0.62), round(extent * 0.38)]
             )
-        image_size = min(220, max(96, self.width() // (4 if narrow else 7)))
+        compact = self.height() < 620
+        for widget in self._compact_details:
+            widget.setVisible(not compact)
+        image_size = min(156 if compact else 220, max(88, self.width() // (5 if narrow else 7)))
         self.result_image.setFixedSize(image_size, image_size)
+        self.result_panel.layout().setContentsMargins(
+            8 if compact else 16, 8 if compact else 18,
+            8 if compact else 16, 8 if compact else 18,
+        )
+        self.layout().setContentsMargins(
+            8 if compact else 20, 6 if compact else 16,
+            8 if compact else 20, 6 if compact else 16,
+        )
+        self.layout().setSpacing(4 if compact else 10)
         self._refresh_result_face_image()
 
     def _refresh_result_face_image(self) -> None:
