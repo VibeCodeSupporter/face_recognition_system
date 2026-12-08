@@ -13,10 +13,10 @@ DOOR_ENABLED = os.getenv("DOOR_ENABLED", "false").strip().lower() in {
     "1", "true", "yes", "on"
 }
 DOOR_SERVO_GPIO = int(os.getenv("DOOR_SERVO_GPIO", "18"))
-DOOR_SERVO_CLOSED_ANGLE = float(os.getenv("DOOR_SERVO_CLOSED_ANGLE", "0"))
-DOOR_SERVO_OPEN_ANGLE = float(os.getenv("DOOR_SERVO_OPEN_ANGLE", "90"))
+DOOR_SERVO_CLOSED_ANGLE = float(os.getenv("DOOR_SERVO_CLOSED_ANGLE", "90"))
+DOOR_SERVO_OPEN_ANGLE = float(os.getenv("DOOR_SERVO_OPEN_ANGLE", "180"))
 DOOR_OPEN_DURATION_SECONDS = max(
-    0.1, float(os.getenv("DOOR_OPEN_DURATION_SECONDS", "5"))
+    0.1, float(os.getenv("DOOR_OPEN_DURATION_SECONDS", "10"))
 )
 
 BACKEND_BASE_URL = os.getenv("BACKEND_BASE_URL", "http://127.0.0.1:5000").strip().rstrip("/")

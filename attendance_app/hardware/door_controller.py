@@ -1,6 +1,7 @@
 """Servo adapter for the Raspberry Pi access door."""
 
 import logging
+from time import sleep
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +65,10 @@ class DoorController:
 
     def shutdown(self) -> None:
         if self._servo is not None:
-            self._servo.close()
-            self._servo = None
-            logger.info("Door servo GPIO resources released")
+            try:
+                self._servo.angle = self.closed_angle
+                sleep(0.5)
+            finally:
+                self._servo.close()
+                self._servo = None
+                logger.info("Door servo GPIO resources released")
