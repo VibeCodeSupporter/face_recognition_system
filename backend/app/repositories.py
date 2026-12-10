@@ -98,6 +98,15 @@ class AccessLogRepository(TableRepository):
                 query = query.eq(column, value)
         return query
 
+    def detach_user(self, user_id: str) -> list[str]:
+        rows = self.database.execute(
+            self.database.client.table(self.table)
+            .update({"user_id": None})
+            .eq("user_id", user_id)
+            .select("id")
+        )
+        return [str(row["id"]) for row in (rows or []) if isinstance(row, dict) and row.get("id")]
+
     def list(self, options: dict) -> dict:
         limit, offset = options["limit"], options["offset"]
         query = self.database.client.table(self.table).select(self.columns).order(self.order, desc=True).order(self.key)

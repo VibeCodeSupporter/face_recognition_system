@@ -340,18 +340,24 @@ export default function UsersPage() {
             />
           </Tooltip>
           {canDeleteUser && (
-            <Popconfirm
-              title="Xác nhận xóa người dùng?"
-              description={`Bạn có chắc muốn xóa "${record.full_name}"? Mọi phiên đăng ký và vector khuôn mặt liên quan sẽ bị xóa.`}
-              onConfirm={() => handleDeleteUser(record.id)}
-              okText="Xóa"
-              cancelText="Hủy"
-              okButtonProps={{ danger: true }}
-            >
-              <Tooltip title="Xóa người dùng">
-                <Button type="text" danger icon={<DeleteOutlined />} />
+            record.status === 'inactive' ? (
+              <Popconfirm
+                title="Xác nhận xóa người dùng?"
+                description={`Bạn có chắc muốn xóa "${record.full_name}"? Mọi phiên đăng ký và vector khuôn mặt liên quan sẽ bị xóa (lịch sử ra/vào vẫn được giữ nguyên).`}
+                onConfirm={() => handleDeleteUser(record.id)}
+                okText="Xóa"
+                cancelText="Hủy"
+                okButtonProps={{ danger: true }}
+              >
+                <Tooltip title="Xóa người dùng">
+                  <Button type="text" danger icon={<DeleteOutlined />} />
+                </Tooltip>
+              </Popconfirm>
+            ) : (
+              <Tooltip title="Chỉ được xóa khi người dùng ở trạng thái ngừng hoạt động">
+                <Button type="text" danger icon={<DeleteOutlined />} disabled />
               </Tooltip>
-            </Popconfirm>
+            )
           )}
         </Space>
       ),

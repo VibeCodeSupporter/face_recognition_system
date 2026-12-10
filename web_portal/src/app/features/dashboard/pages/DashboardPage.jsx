@@ -61,8 +61,8 @@ export default function DashboardPage() {
   const [deviceMap, setDeviceMap] = useState({})
   const [backendHealth, setBackendHealth] = useState({ ok: false, checking: true })
 
-  const loadDashboardData = async () => {
-    setLoading(true)
+  const loadDashboardData = async (silent = false) => {
+    if (!silent) setLoading(true)
     try {
       // 1. Kiểm tra health
       try {
@@ -72,12 +72,12 @@ export default function DashboardPage() {
         setBackendHealth({ ok: false, checking: false })
       }
 
-      // 2. Tải users, devices, sessions, logs
-      const [users, devicesData, sessionsData, logsData] = await Promise.all([
+      // 2. Tải users, devices, sessions, toàn bộ access logs
+      const [users, devicesData, sessionsData, allLogs] = await Promise.all([
         userService.listUsers().catch(() => []),
         deviceService.listDevices({ limit: 100 }).catch(() => ({ items: [] })),
         sessionService.listSessions({ limit: 100 }).catch(() => ({ items: [] })),
-        logService.listLogs({ limit: 5 }).catch(() => ({ items: [], total: 0 })),
+        logService.exportAllLogs({}, 5000).catch(() => []),
       ])
 
       const activeUsersCount = users.filter((u) => u.status === 'active').length
@@ -86,9 +86,8 @@ export default function DashboardPage() {
       const sessions = sessionsData.items || []
       const pendingSessionsCount = sessions.filter((s) => s.status === 'pending').length
 
-      // Lấy thêm tổng số logs
-      const totalLogsCount = logsData.total || (logsData.items || []).length
-      const logs = logsData.items || []
+      const totalLogsCount = allLogs.length
+      const logs = allLogs.slice(0, 5)
 
       // Tạo map lookup
       const uMap = {}
@@ -111,13 +110,13 @@ export default function DashboardPage() {
         onlineDevices: onlineDevicesCount,
         pendingSessions: pendingSessionsCount,
         totalLogs: totalLogsCount,
-        grantedLogs: logs.filter((l) => l.result === 'granted').length,
-        deniedLogs: logs.filter((l) => l.result === 'denied').length,
+        grantedLogs: allLogs.filter((l) => l.result === 'granted').length,
+        deniedLogs: allLogs.filter((l) => l.result === 'denied').length,
       })
     } catch (_) {
       // lỗi load dashboard
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }
 
@@ -125,12 +124,73 @@ export default function DashboardPage() {
     loadDashboardData()
   }, [])
 
+  useEffect(() => {
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+    const wsHost = (window.location.port === '3000' || window.location.port === '5173') ? '127.0.0.1:5000' : window.location.host
+    const wsUrl = `${protocol}//${wsHost}/api/v1/ws/portal`
+    let ws = null
+    let timer = null
+
+    function connect() {
+      try {
+        ws = new WebSocket(wsUrl)
+        ws.onmessage = (event) => {
+          try {
+            const data = JSON.parse(event.data)
+            if (data.event === 'NEW_ACCESS_LOG' && data.log) {
+              const incoming = data.log
+              setRecentLogs((prev) => [incoming, ...prev.filter((l) => l.id !== incoming.id)].slice(0, 5))
+              loadDashboardData(true)
+            } else if (
+              data.event === 'LOGS_DELETED' ||
+              data.event === 'SESSION_CREATED' ||
+              data.event === 'SESSION_FINALIZED'
+            ) {
+              loadDashboardData(true)
+            }
+          } catch (_) {}
+        }
+        ws.onclose = () => {
+          timer = setTimeout(connect, 3000)
+        }
+      } catch (_) {
+        timer = setTimeout(connect, 3000)
+      }
+    }
+    connect()
+
+    return () => {
+      if (timer) clearTimeout(timer)
+      if (ws) {
+        ws.onclose = null
+        ws.close()
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   const columns = [
     {
       title: 'Người dùng',
       key: 'user',
       render: (_, record) => {
-        if (!record.user_id) return <Tag>Người lạ</Tag>
+        if (!record.user_id) {
+          if (record.deleted_user_name) {
+            return (
+              <Space>
+                <Avatar size="small" style={{ backgroundColor: '#64748b' }}>
+                  {record.deleted_user_name.charAt(0).toUpperCase()}
+                </Avatar>
+                <span>{record.deleted_user_name}</span>
+                {record.deleted_user_code && (
+                  <Text type="secondary" style={{ fontSize: 11 }}>({record.deleted_user_code})</Text>
+                )}
+                <Tag style={{ marginInlineStart: 0 }}>Đã xóa</Tag>
+              </Space>
+            )
+          }
+          return <Tag>Khách</Tag>
+        }
         const u = userMap[record.user_id]
         return u ? (
           <Space>
@@ -193,7 +253,7 @@ export default function DashboardPage() {
             Bảng điều khiển trung tâm kiểm soát ra vào và nhận diện khuôn mặt thời gian thực.
           </Text>
         </div>
-        <Button icon={<ReloadOutlined />} onClick={loadDashboardData} loading={loading}>
+        <Button icon={<ReloadOutlined />} onClick={() => loadDashboardData(false)} loading={loading}>
           Cập nhật số liệu
         </Button>
       </div>

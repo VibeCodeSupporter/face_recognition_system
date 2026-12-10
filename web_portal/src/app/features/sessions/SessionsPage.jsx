@@ -331,61 +331,6 @@ export default function SessionsPage() {
               />
             </Tooltip>
 
-            {canUpdateSession && isPending && isNotExpired && (
-              <>
-                <Tooltip title="Nạp Vector khuôn mặt cho người này">
-                  <Button
-                    type="text"
-                    icon={<SmileOutlined style={{ color: '#1677ff' }} />}
-                    onClick={() => handleOpenEmbedding(record.user_id)}
-                  />
-                </Tooltip>
-
-                <Popconfirm
-                  title="Hoàn tất phiên đăng ký?"
-                  description="Xác nhận đã thu nhận và lưu trữ vector khuôn mặt thành công."
-                  onConfirm={() => handleUpdateStatus(record.id, 'completed')}
-                  okText="Hoàn tất"
-                  cancelText="Hủy"
-                >
-                  <Tooltip title="Hoàn tất phiên">
-                    <Button
-                      type="text"
-                      icon={<CheckOutlined style={{ color: '#52c41a' }} />}
-                    />
-                  </Tooltip>
-                </Popconfirm>
-
-                <Popconfirm
-                  title="Hủy phiên đăng ký?"
-                  onConfirm={() => handleUpdateStatus(record.id, 'cancelled')}
-                  okText="Hủy phiên"
-                  cancelText="Đóng"
-                >
-                  <Tooltip title="Hủy phiên">
-                    <Button type="text" icon={<StopOutlined />} />
-                  </Tooltip>
-                </Popconfirm>
-
-                <Popconfirm
-                  title="Đánh dấu thất bại?"
-                  description="Phiên đăng ký không thành công do lỗi camera hoặc chất lượng ảnh."
-                  onConfirm={() => handleUpdateStatus(record.id, 'failed')}
-                  okText="Xác nhận thất bại"
-                  cancelText="Hủy"
-                  okButtonProps={{ danger: true }}
-                >
-                  <Tooltip title="Đánh dấu thất bại">
-                    <Button
-                      type="text"
-                      danger
-                      icon={<CloseCircleOutlined />}
-                    />
-                  </Tooltip>
-                </Popconfirm>
-              </>
-            )}
-
             {canDeleteSession && (
               <Popconfirm
                 title="Xóa phiên đăng ký?"

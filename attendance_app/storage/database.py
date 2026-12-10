@@ -392,5 +392,25 @@ class FaceDatabase:
             )
         return cursor.rowcount
 
+    def list_employee_ids(self) -> list[str]:
+        rows = self.connection.execute(
+            "SELECT employee_id FROM employees ORDER BY employee_id"
+        ).fetchall()
+        return [str(row[0]) for row in rows if row[0]]
+
+    def delete_user_registration_data(self, user_id: str) -> None:
+        normalized_id = user_id.strip()
+        if not normalized_id:
+            return
+        with self.connection:
+            self.connection.execute(
+                "DELETE FROM registration_sessions WHERE user_id = ?",
+                (normalized_id,),
+            )
+            self.connection.execute(
+                "DELETE FROM registration_sync_queue WHERE user_id = ?",
+                (normalized_id,),
+            )
+
     def close(self) -> None:
         self.connection.close()

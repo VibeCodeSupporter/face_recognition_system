@@ -248,25 +248,25 @@ export default function FaceEmbeddingModal({ open, user, onClose, onSuccess }) {
             cancelText="Hủy"
             okButtonProps={{ danger: true, loading: submitting }}
           >
-            <Button danger icon={<DeleteOutlined />} style={{ float: 'left' }}>
+            {/* <Button danger icon={<DeleteOutlined />} style={{ float: 'left' }}>
               Xóa dữ liệu
-            </Button>
+            </Button> */}
           </Popconfirm>
         ) : null,
         <Button key="cancel" onClick={onClose}>
           Đóng
         </Button>,
-        canSave ? (
-          <Button
-            key="submit"
-            type="primary"
-            icon={<SaveOutlined />}
-            loading={submitting}
-            onClick={handleSubmit}
-          >
-            Lưu thay đổi
-          </Button>
-        ) : null,
+        // canSave ? (
+        //   <Button
+        //     key="submit"
+        //     type="primary"
+        //     icon={<SaveOutlined />}
+        //     loading={submitting}
+        //     onClick={handleSubmit}
+        //   >
+        //     Lưu thay đổi
+        //   </Button>
+        // ) : null,
       ]}
       width={660}
       destroyOnClose
@@ -383,7 +383,7 @@ export default function FaceEmbeddingModal({ open, user, onClose, onSuccess }) {
                 </div>
               </Card>
 
-              {/* Ẩn các trường kỹ thuật (vector JSON & chuỗi Base64) vào mục mở rộng */}
+              {/* Ẩn các trường kỹ thuật (vector JSON & chuỗi Base64) vào mục mở rộng
               {canSave && (
                 <Collapse
                   ghost
@@ -403,7 +403,7 @@ export default function FaceEmbeddingModal({ open, user, onClose, onSuccess }) {
                     },
                   ]}
                 />
-              )}
+              )} */}
             </>
           )}
         </Form>

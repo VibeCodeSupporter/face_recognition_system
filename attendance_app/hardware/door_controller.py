@@ -1,12 +1,9 @@
-﻿"""Servo adapter for the Raspberry Pi access door."""
+"""Servo adapter for the Raspberry Pi access door."""
 
 import logging
 from time import sleep
-<<<<<<< HEAD
-=======
 
 from PyQt6.QtCore import QTimer
->>>>>>> main
 
 logger = logging.getLogger(__name__)
 
@@ -107,13 +104,6 @@ class DoorController:
     def shutdown(self) -> None:
         if self._servo is not None:
             try:
-<<<<<<< HEAD
-                self._servo.angle = self.closed_angle
-                sleep(0.5)
-            finally:
-                self._servo.close()
-                self._servo = None
-=======
                 if self._detach_timer is not None:
                     self._detach_timer.stop()
                 self._servo.angle = self.closed_angle
@@ -125,5 +115,4 @@ class DoorController:
                 if self._factory is not None:
                     self._factory.close()
                     self._factory = None
->>>>>>> main
                 logger.info("Door servo GPIO resources released")

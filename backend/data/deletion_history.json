@@ -1,5 +1,285 @@
 [
   {
+    "id": "5ccc7e91-e75b-47ee-a045-0769467c00c1",
+    "entity_type": "user",
+    "entity_id": "b5d7b5aa-5b1c-4601-9c31-4f3e52bac160",
+    "title": "[NV002] Blue Star",
+    "reason": "Xóa người dùng thủ công",
+    "deleted_by": "admin (blueStar)",
+    "deleted_at": "2026-12-10T04:42:28.706+00:00",
+    "snapshot": {
+      "id": "b5d7b5aa-5b1c-4601-9c31-4f3e52bac160",
+      "user_code": "NV002",
+      "full_name": "Blue Star",
+      "email": null,
+      "phone": null,
+      "department": null,
+      "role": null,
+      "status": "inactive",
+      "created_at": "2026-12-10T04:34:32.354963+00:00",
+      "updated_at": "2026-12-10T04:42:26.244885+00:00",
+      "detached_log_ids": []
+    }
+  },
+  {
+    "id": "430cc4a9-1cce-45a1-95b2-5f1eb5371475",
+    "entity_type": "session",
+    "entity_id": "b5e77d75-a5d9-4e65-8b40-757c14db16a0",
+    "title": "[NV002] Blue Star",
+    "reason": "Xóa phiên đăng ký thủ công",
+    "deleted_by": "admin (blueStar)",
+    "deleted_at": "2026-12-10T04:41:01.371+00:00",
+    "snapshot": {
+      "id": "b5e77d75-a5d9-4e65-8b40-757c14db16a0",
+      "user_id": "b5d7b5aa-5b1c-4601-9c31-4f3e52bac160",
+      "device_id": "33de6943-2572-4149-b7f7-05a39c36da43",
+      "status": "pending",
+      "expires_at": "2026-12-10T05:04:34.656+00:00",
+      "created_at": "2026-12-10T04:34:39.428441+00:00",
+      "completed_at": null
+    }
+  },
+  {
+    "id": "9b986ec6-739a-4f1f-b9c7-69cb7565797b",
+    "entity_type": "user",
+    "entity_id": "90945c88-0942-48d7-81c5-ec8742e720fc",
+    "title": "[NV002] Nguyễn Minh Tâm",
+    "reason": "Xóa người dùng thủ công",
+    "deleted_by": "admin (blueStar)",
+    "deleted_at": "2026-12-10T04:31:39.275+00:00",
+    "snapshot": {
+      "id": "90945c88-0942-48d7-81c5-ec8742e720fc",
+      "user_code": "NV002",
+      "full_name": "Nguyễn Minh Tâm",
+      "email": null,
+      "phone": null,
+      "department": null,
+      "role": null,
+      "status": "inactive",
+      "created_at": "2026-12-10T04:30:19.25055+00:00",
+      "updated_at": "2026-12-10T04:31:35.867485+00:00",
+      "detached_log_ids": []
+    }
+  },
+  {
+    "id": "47cffbd5-fab6-4701-830c-7ad81c432872",
+    "entity_type": "session",
+    "entity_id": "e052d0de-ad30-4a8d-a554-600afd2034ce",
+    "title": "[NV002] Nguyễn Minh Tâm",
+    "reason": "Xóa phiên đăng ký thủ công",
+    "deleted_by": "admin (blueStar)",
+    "deleted_at": "2026-12-10T04:31:02.781+00:00",
+    "snapshot": {
+      "id": "e052d0de-ad30-4a8d-a554-600afd2034ce",
+      "user_id": "90945c88-0942-48d7-81c5-ec8742e720fc",
+      "device_id": "33de6943-2572-4149-b7f7-05a39c36da43",
+      "status": "pending",
+      "expires_at": "2026-12-10T05:00:22.379+00:00",
+      "created_at": "2026-12-10T04:30:32.077698+00:00",
+      "completed_at": null
+    }
+  },
+  {
+    "id": "c1ad92cd-bf36-4a5a-8bfc-cef1fe8ad7fa",
+    "entity_type": "user",
+    "entity_id": "b6c1d290-af80-4ea0-9193-48d641efd3e0",
+    "title": "[NV002] Nguyễn Minh Tâm",
+    "reason": "Xóa người dùng thủ công",
+    "deleted_by": "admin (blueStar)",
+    "deleted_at": "2026-12-10T04:29:58.605+00:00",
+    "snapshot": {
+      "id": "b6c1d290-af80-4ea0-9193-48d641efd3e0",
+      "user_code": "NV002",
+      "full_name": "Nguyễn Minh Tâm",
+      "email": null,
+      "phone": null,
+      "department": null,
+      "role": null,
+      "status": "inactive",
+      "created_at": "2026-12-10T04:26:45.983599+00:00",
+      "updated_at": "2026-12-10T04:29:55.865189+00:00",
+      "detached_log_ids": [
+        "67f96de0-26ba-420e-95e3-e0844393d1b1",
+        "348b7876-3df4-4a36-ac45-ecea12faeb28"
+      ]
+    }
+  },
+  {
+    "id": "79d1c4cb-9515-4b7c-87bf-fa7b928424fd",
+    "entity_type": "session",
+    "entity_id": "65db4960-11eb-4f35-ae33-b445b320dbe1",
+    "title": "[NV002] Nguyễn Minh Tâm",
+    "reason": "Xóa phiên đăng ký thủ công",
+    "deleted_by": "admin (blueStar)",
+    "deleted_at": "2026-12-10T04:27:35.101+00:00",
+    "snapshot": {
+      "id": "65db4960-11eb-4f35-ae33-b445b320dbe1",
+      "user_id": "b6c1d290-af80-4ea0-9193-48d641efd3e0",
+      "device_id": "33de6943-2572-4149-b7f7-05a39c36da43",
+      "status": "failed",
+      "expires_at": "2026-12-10T04:56:50.442+00:00",
+      "created_at": "2026-12-10T04:26:55.959032+00:00",
+      "completed_at": null
+    }
+  },
+  {
+    "id": "19c3ec5f-6ebd-4223-8041-77fc067cf19f",
+    "entity_type": "session",
+    "entity_id": "cd0d273d-ab05-4e14-b47f-16d17ef33da1",
+    "title": "[NV001] Phạm Văn Đạt",
+    "reason": "Xóa phiên đăng ký thủ công",
+    "deleted_by": "admin (blueStar)",
+    "deleted_at": "2026-12-10T04:26:28.647+00:00",
+    "snapshot": {
+      "id": "cd0d273d-ab05-4e14-b47f-16d17ef33da1",
+      "user_id": "e9dbbcd6-b167-4ad7-a4f2-e1be9132a4ae",
+      "device_id": "33de6943-2572-4149-b7f7-05a39c36da43",
+      "status": "cancelled",
+      "expires_at": "2026-12-10T04:54:45.229+00:00",
+      "created_at": "2026-12-10T04:24:54.077708+00:00",
+      "completed_at": null
+    }
+  },
+  {
+    "id": "17074aa7-c839-40a7-b0c9-be07941a824f",
+    "entity_type": "user",
+    "entity_id": "6fb5de81-e2a6-4035-89cc-1a3c6abda383",
+    "title": "[NV001] Phạm Văn Đạt",
+    "reason": "Xóa người dùng thủ công",
+    "deleted_by": "admin (blueStar)",
+    "deleted_at": "2026-12-10T04:23:08.916+00:00",
+    "snapshot": {
+      "id": "6fb5de81-e2a6-4035-89cc-1a3c6abda383",
+      "user_code": "NV001",
+      "full_name": "Phạm Văn Đạt",
+      "email": null,
+      "phone": "0345883443",
+      "department": "Phòng Kế toán - Tài chính",
+      "role": "Kế toán trưởng",
+      "status": "inactive",
+      "created_at": "2026-12-10T04:21:48.672791+00:00",
+      "updated_at": "2026-12-10T04:23:03.780625+00:00",
+      "detached_log_ids": [
+        "b92d430a-08bb-42b5-8255-1269a6590c55",
+        "9a8e860a-847a-43b9-ad29-c56d21a6b71f"
+      ]
+    }
+  },
+  {
+    "id": "361957aa-93a9-4c45-aba1-013fca2f5695",
+    "entity_type": "session",
+    "entity_id": "0d438a9d-ce7c-4b01-80f8-e33bc04dc3bf",
+    "title": "[NV001] Phạm Văn Đạt",
+    "reason": "Hoàn tất đăng ký khuôn mặt (tự động xóa sau khi có embedding)",
+    "deleted_by": "Hệ thống / Thiết bị (API Key)",
+    "deleted_at": "2026-12-10T04:22:26.479+00:00",
+    "snapshot": {
+      "id": "0d438a9d-ce7c-4b01-80f8-e33bc04dc3bf",
+      "user_id": "6fb5de81-e2a6-4035-89cc-1a3c6abda383",
+      "device_id": "33de6943-2572-4149-b7f7-05a39c36da43",
+      "status": "completed",
+      "expires_at": "2026-12-10T04:51:51.32+00:00",
+      "created_at": "2026-12-10T04:21:56.011561+00:00",
+      "completed_at": "2026-12-10T04:22:26.131+00:00"
+    }
+  },
+  {
+    "id": "60f4cde1-25fd-4edd-aac6-f9b1ea7cc999",
+    "entity_type": "user",
+    "entity_id": "4766f2ce-3f48-4ae7-85c5-edb48bc07d13",
+    "title": "[NV001] Phạm Văn Tâm",
+    "reason": "Xóa người dùng thủ công",
+    "deleted_by": "admin (blueStar)",
+    "deleted_at": "2026-12-10T04:16:10.090+00:00",
+    "snapshot": {
+      "id": "4766f2ce-3f48-4ae7-85c5-edb48bc07d13",
+      "user_code": "NV001",
+      "full_name": "Phạm Văn Tâm",
+      "email": null,
+      "phone": "0345883443",
+      "department": "Phòng Kỹ thuật & Công nghệ",
+      "role": "Kỹ sư",
+      "status": "inactive",
+      "created_at": "2026-12-10T04:06:16.52261+00:00",
+      "updated_at": "2026-12-10T04:16:02.864292+00:00"
+    }
+  },
+  {
+    "id": "ec5fb571-cadc-41d7-b3cb-65036e12dbd2",
+    "entity_type": "session",
+    "entity_id": "8415780f-c16d-42fc-92c7-9a79833817b1",
+    "title": "[NV001] Phạm Văn Tâm",
+    "reason": "Hoàn tất đăng ký khuôn mặt (tự động xóa sau khi có embedding)",
+    "deleted_by": "Hệ thống / Thiết bị (API Key)",
+    "deleted_at": "2026-12-10T04:14:51.109+00:00",
+    "snapshot": {
+      "id": "8415780f-c16d-42fc-92c7-9a79833817b1",
+      "user_id": "4766f2ce-3f48-4ae7-85c5-edb48bc07d13",
+      "device_id": "33de6943-2572-4149-b7f7-05a39c36da43",
+      "status": "completed",
+      "expires_at": "2026-12-10T04:43:50.797+00:00",
+      "created_at": "2026-12-10T04:13:55.306395+00:00",
+      "completed_at": "2026-12-10T04:14:50.989+00:00"
+    }
+  },
+  {
+    "id": "2afc8c89-f773-447a-92cc-69d138c17f45",
+    "entity_type": "session",
+    "entity_id": "1ada32af-510f-4263-8261-dd64d9c75056",
+    "title": "[NV001] Phạm Văn Tâm",
+    "reason": "Hoàn tất đăng ký khuôn mặt (tự động xóa sau khi có embedding)",
+    "deleted_by": "admin (blueStar)",
+    "deleted_at": "2026-12-10T04:06:52.009+00:00",
+    "snapshot": {
+      "id": "1ada32af-510f-4263-8261-dd64d9c75056",
+      "user_id": "4766f2ce-3f48-4ae7-85c5-edb48bc07d13",
+      "device_id": "33de6943-2572-4149-b7f7-05a39c36da43",
+      "status": "completed",
+      "expires_at": "2026-12-10T04:36:28.154+00:00",
+      "created_at": "2026-12-10T04:06:32.827559+00:00",
+      "completed_at": "2026-12-10T04:06:51.880+00:00"
+    }
+  },
+  {
+    "id": "268595a3-a0cf-4574-9d43-5434a18452b0",
+    "entity_type": "user",
+    "entity_id": "ddedf078-3441-4676-8b38-7f7483e2fdb3",
+    "title": "[NV001] Phạm Văn Đạt",
+    "reason": "Xóa người dùng thủ công",
+    "deleted_by": "admin (blueStar)",
+    "deleted_at": "2026-12-10T04:04:49.817+00:00",
+    "snapshot": {
+      "id": "ddedf078-3441-4676-8b38-7f7483e2fdb3",
+      "user_code": "NV001",
+      "full_name": "Phạm Văn Đạt",
+      "email": null,
+      "phone": null,
+      "department": "Phòng Kỹ thuật & Công nghệ",
+      "role": "Kỹ sư",
+      "status": "inactive",
+      "created_at": "2026-12-10T04:02:41.824075+00:00",
+      "updated_at": "2026-12-10T04:04:46.961369+00:00"
+    }
+  },
+  {
+    "id": "70501e78-a376-4b37-b75c-ac902af18cbc",
+    "entity_type": "session",
+    "entity_id": "d99d4c69-84cd-4f28-b9e4-614d98c451e1",
+    "title": "[NV001] Phạm Văn Đạt",
+    "reason": "Hoàn tất đăng ký khuôn mặt (tự động xóa sau khi có embedding)",
+    "deleted_by": "Hệ thống / Thiết bị (API Key)",
+    "deleted_at": "2026-12-10T04:03:50.766+00:00",
+    "snapshot": {
+      "id": "d99d4c69-84cd-4f28-b9e4-614d98c451e1",
+      "user_id": "ddedf078-3441-4676-8b38-7f7483e2fdb3",
+      "device_id": "33de6943-2572-4149-b7f7-05a39c36da43",
+      "status": "completed",
+      "expires_at": "2026-12-10T04:33:21.684+00:00",
+      "created_at": "2026-12-10T04:03:26.551177+00:00",
+      "completed_at": "2026-12-10T04:03:50.634+00:00"
+    }
+  },
+  {
     "id": "9acdb33c-17cc-4558-a6ad-8e2a314eb61b",
     "entity_type": "session",
     "entity_id": "74ba234c-c0da-46dd-b46a-a91c74b540d9",

@@ -174,6 +174,27 @@ export default function LogsPage() {
   const userMap = useMemo(() => Object.fromEntries(users.map((user) => [user.id, user])), [users])
   const deviceMap = useMemo(() => Object.fromEntries(devices.map((device) => [device.id, device])), [devices])
 
+  const resolveLogUser = (item) => {
+    if (item.user_id) {
+      const u = userMap[item.user_id]
+      return {
+        isGuest: false,
+        fullName: u?.full_name || item.user_id,
+        userCode: u?.user_code || '',
+        deleted: !u,
+      }
+    }
+    if (item.deleted_user_name) {
+      return {
+        isGuest: false,
+        fullName: item.deleted_user_name,
+        userCode: item.deleted_user_code || '',
+        deleted: true,
+      }
+    }
+    return { isGuest: true, fullName: 'Khách', userCode: '', deleted: false }
+  }
+
   const handleExportCsv = async () => {
     setExporting(true)
     try {
@@ -184,12 +205,12 @@ export default function LogsPage() {
       }
       const headers = ['Thời gian (UTC+7)', 'Mã nhân viên', 'Họ và tên', 'Thiết bị', 'Kết quả', 'Độ tin cậy (%)', 'Mã sự kiện']
       const rows = items.map((item) => {
-        const u = item.user_id ? userMap[item.user_id] : null
+        const resolved = resolveLogUser(item)
         const d = deviceMap[item.device_id]
         return [
           formatDateTimeVN(item.access_time),
-          u?.user_code || (item.user_id ? 'N/A' : 'Khách'),
-          u?.full_name || (item.user_id ? item.user_id : 'Khách'),
+          resolved.userCode || (resolved.isGuest ? 'Khách' : 'N/A'),
+          resolved.fullName,
           d ? `${d.name} (${d.device_code})` : item.device_id,
           item.result === 'granted' ? 'Cho phép' : 'Từ chối',
           item.confidence == null ? '' : Number(item.confidence).toFixed(1),
@@ -239,17 +260,17 @@ export default function LogsPage() {
       key: 'user',
       width: 220,
       render: (_, record) => {
-        if (!record.user_id) return <Tag>Khách</Tag>
-        const u = userMap[record.user_id]
-        if (!u) return <Text type="secondary">Nhân viên không còn trong hệ thống</Text>
-        const initial = (u.full_name || '?').charAt(0).toUpperCase()
+        const resolved = resolveLogUser(record)
+        if (resolved.isGuest) return <Tag>Khách</Tag>
+        const initial = (resolved.fullName || '?').charAt(0).toUpperCase()
         return (
           <Space>
-            <Avatar size="small" style={{ backgroundColor: '#0284c7', color: '#fff', fontWeight: 600 }}>
+            <Avatar size="small" style={{ backgroundColor: resolved.deleted ? '#64748b' : '#0284c7', color: '#fff', fontWeight: 600 }}>
               {initial}
             </Avatar>
-            <span>{u.full_name}</span>
-            {u.user_code && <Text type="secondary" style={{ fontSize: 11 }}>({u.user_code})</Text>}
+            <span>{resolved.fullName}</span>
+            {resolved.userCode && <Text type="secondary" style={{ fontSize: 11 }}>({resolved.userCode})</Text>}
+            {resolved.deleted && <Tag style={{ marginInlineStart: 0 }}>Đã xóa</Tag>}
           </Space>
         )
       },
@@ -402,17 +423,21 @@ export default function LogsPage() {
         {selectedLog && <Descriptions bordered column={1} size="small">
           <Descriptions.Item label="Thời gian">{formatDateTime(selectedLog.access_time)}</Descriptions.Item>
           <Descriptions.Item label="Nhân viên">
-            {selectedLog.user_id ? (
-              <Space>
-                <Avatar size="default" style={{ backgroundColor: '#0284c7', color: '#fff', fontWeight: 600 }}>
-                  {((userMap[selectedLog.user_id]?.full_name) || '?').charAt(0).toUpperCase()}
-                </Avatar>
-                <div>
-                  <div><strong>{userMap[selectedLog.user_id]?.full_name || selectedLog.user_id}</strong></div>
-                  {userMap[selectedLog.user_id]?.user_code && <Text type="secondary" style={{ fontSize: 12 }}>Mã NV: {userMap[selectedLog.user_id].user_code}</Text>}
-                </div>
-              </Space>
-            ) : <Tag>Khách</Tag>}
+            {(() => {
+              const resolved = resolveLogUser(selectedLog)
+              if (resolved.isGuest) return <Tag>Khách</Tag>
+              return (
+                <Space>
+                  <Avatar size="default" style={{ backgroundColor: resolved.deleted ? '#64748b' : '#0284c7', color: '#fff', fontWeight: 600 }}>
+                    {(resolved.fullName || '?').charAt(0).toUpperCase()}
+                  </Avatar>
+                  <div>
+                    <div><strong>{resolved.fullName}</strong> {resolved.deleted && <Tag style={{ marginInlineStart: 4 }}>Đã xóa</Tag>}</div>
+                    {resolved.userCode && <Text type="secondary" style={{ fontSize: 12 }}>Mã NV: {resolved.userCode}</Text>}
+                  </div>
+                </Space>
+              )
+            })()}
           </Descriptions.Item>
           <Descriptions.Item label="Thiết bị">{deviceMap[selectedLog.device_id]?.name || selectedLog.device_id}</Descriptions.Item>
           <Descriptions.Item label="Kết quả">{selectedLog.result === 'granted' ? <Tag color="success">Cho phép</Tag> : <Tag color="error">Từ chối</Tag>}</Descriptions.Item>

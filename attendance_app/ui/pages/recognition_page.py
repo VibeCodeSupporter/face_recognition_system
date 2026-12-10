@@ -1,11 +1,11 @@
-﻿"""Live camera preview with ONNX face detection in the centered ROI."""
+"""Live camera preview with ONNX face detection in the centered ROI."""
 
 from datetime import datetime
 from pathlib import Path
 import logging
 import time
 import numpy as np
-from PyQt6.QtCore import Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import Qt, QTimer, pyqtSignal, pyqtSlot
 from PyQt6.QtGui import QImage, QPixmap
 from PyQt6.QtWidgets import (
     QFileDialog,
@@ -191,6 +191,9 @@ class RecognitionPage(QWidget):
         footer.addWidget(self.capture_button)
         layout.addLayout(footer)
 
+        self.ws_status = QLabel("WebSocket: đang khởi tạo...")
+        self.ws_status.setObjectName("mutedText")
+        layout.addWidget(self.ws_status)
         self.last_capture = QLabel("No image captured yet")
         self.last_capture.setObjectName("mutedText")
         layout.addWidget(self.last_capture)
@@ -442,6 +445,10 @@ class RecognitionPage(QWidget):
         self.result_state.setText(message)
         self.result_state.setStyleSheet(f"color: {color}; font-weight: 600;")
 
+    @pyqtSlot(str)
+    def set_ws_status(self, message: str) -> None:
+        self.ws_status.setText(message)
+
     def _camera_error(self, message: str) -> None:
         self.camera_status.setText("● Camera unavailable")
         self.camera_status.setProperty("state", "error")
@@ -471,9 +478,15 @@ class RecognitionPage(QWidget):
             if self.worker is not None:
                 self.worker.complete_recognition(False, 0.0)
             self._result_event_until = 0.0
-            self._set_result_state("Không khớp hồ sơ nào trong gallery", "#f6c177")
+            self._result_face_qimage = None
+            self.result_image.clear()
+            self.result_image.setText("Khách")
+            self._set_result_state("Khách · chưa đăng ký", "#f6c177")
+            self.result_name.setText("Tên: Khách")
+            self.result_id.setText("Mã nhân viên: —")
+            self.result_score.setText("Squared L2 (0–4, càng thấp càng giống): —")
             self.embedding_status.setText(
-                "Không nhận diện được người này · khoảng cách vượt ngưỡng."
+                "Không nhận diện được người này · khách chưa đăng ký."
             )
         else:
             cooldown = settings.RECOGNITION_SUCCESS_COOLDOWN_SECONDS
