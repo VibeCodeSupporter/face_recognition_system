@@ -1,0 +1,47 @@
+from gpiozero import AngularServo
+from time import sleep
+
+GPIO_PIN = 18
+
+CLOSED_ANGLE = 90
+OPEN_ANGLE = 180
+OPEN_DURATION = 10
+
+servo = None
+
+try:
+    print("Initializing servo on GPIO 18...")
+
+    servo = AngularServo(
+        GPIO_PIN,
+        min_angle=0,
+        max_angle=180,
+        initial_angle=CLOSED_ANGLE
+    )
+
+    print("Servo initialized.")
+    print("Current position: 90 degrees")
+
+    while True:
+        input("\nPress ENTER to open door...")
+
+        print("Opening servo: 180 degrees")
+        servo.angle = OPEN_ANGLE
+
+        sleep(OPEN_DURATION)
+
+        print("Closing servo: 90 degrees")
+        servo.angle = CLOSED_ANGLE
+
+        sleep(1)
+
+except KeyboardInterrupt:
+    print("\nStopping servo test...")
+
+finally:
+    if servo is not None:
+        servo.angle = CLOSED_ANGLE
+        sleep(0.5)
+        servo.close()
+
+    print("GPIO released. Test finished.")
