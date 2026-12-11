@@ -1,4 +1,4 @@
-﻿"""Main window for the camera preview demo."""
+"""Main window for the camera preview demo."""
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import QFrame, QMainWindow, QScrollArea, QStackedWidget
 from recognition.recognition_service import RecognitionService
@@ -25,17 +25,8 @@ class MainWindow(QMainWindow):
         self.registration_page = RegistrationPage(
             RegistrationService(self.vector_store), self
         )
-        self.device_sync_service = DeviceSyncService(
-            self.vector_store.database, self
-        )
-        self.device_sync_service.new_session_triggered.connect(
-            self.registration_page.on_registration_session_received
-        )
-        self.device_sync_service.connection_changed.connect(
-            lambda connected: print(
-                "[Registration WebSocket] " + ("connected" if connected else "disconnected")
-            )
-        )
+        self.device_sync_service = DeviceSyncService(self.vector_store, self)
+        self.device_sync_service.bind_pages(self.recognition_page, self.registration_page)
         self.device_sync_service.start()
         self.access_log_uploader = None
         self.network_event_monitor = None

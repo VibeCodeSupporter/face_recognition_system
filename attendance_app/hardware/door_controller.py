@@ -1,4 +1,4 @@
-﻿"""Servo adapter for the Raspberry Pi access door."""
+"""Servo adapter for the Raspberry Pi access door."""
 
 import logging
 from time import sleep

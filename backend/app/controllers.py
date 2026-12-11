@@ -117,16 +117,21 @@ def update_user(record_id: UUID, request: Request, body: UserPatch):
 async def delete_user(record_id: UUID, request: Request):
     services = request.app.state.services
     user = services.users.get(str(record_id))
-    services.users.remove(str(record_id))
+    detached_log_ids = services.users.remove(str(record_id))
     services.deletion_history.record(
         entity_type="user",
         entity_id=str(record_id),
         title=f"[{user.get('user_code', '')}] {user.get('full_name', '')}".strip(),
         reason="Xóa người dùng thủ công",
         deleted_by=_actor_label(request),
-        snapshot=user,
+        snapshot={**user, "detached_log_ids": detached_log_ids or []},
     )
     await ws_manager.broadcast_to_portal({"event": "DELETION_HISTORY_CREATED"})
+    await ws_manager.broadcast_to_devices({
+        "event": "USER_DELETED",
+        "user_id": str(record_id),
+        "user_code": user.get("user_code", ""),
+    })
     return Response(status_code=204)
 
 #======================================DEVICES========================================
@@ -256,6 +261,11 @@ async def delete_session(record_id: UUID, request: Request):
         snapshot=sess,
     )
     await ws_manager.broadcast_to_portal({"event": "DELETION_HISTORY_CREATED"})
+    if sess.get("device_id"):
+        await ws_manager.send_to_device(str(sess["device_id"]), {
+            "event": "SESSION_CANCELLED",
+            "session": {**sess, "status": "cancelled"},
+        })
     return Response(status_code=204)
 
 

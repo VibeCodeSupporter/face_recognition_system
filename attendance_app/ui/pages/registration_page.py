@@ -177,6 +177,22 @@ class RegistrationPage(QWidget):
                     "\u0110\u00e3 l\u01b0u phi\u00ean \u0111\u0103ng k\u00fd; kh\u00f4ng l\u1ea5y \u0111\u01b0\u1ee3c m\u00e3 nh\u00e2n vi\u00ean t\u1eeb BE."
                 )
 
+    @pyqtSlot(str)
+    def on_registration_session_cancelled(self, session_id: str) -> None:
+        """Abort active registration and return to recognition when backend cancels/deletes the session."""
+        if not self.isVisible():
+            return
+        active_id = str(getattr(self.session, "session_id", "") or "").strip()
+        if self.token_verified and active_id and active_id != session_id.strip():
+            return
+        self.enrollment_started = False
+        self._back_to_recognition()
+        QMessageBox.information(
+            self.window(),
+            "Phiên đã bị hủy",
+            "Phiên đăng ký khuôn mặt đã bị hủy hoặc xóa từ hệ thống.",
+        )
+
     @pyqtSlot()
     def _start_enrollment_sync(self) -> None:
         if self.enrollment_sync_worker is not None and self.enrollment_sync_worker.isRunning():

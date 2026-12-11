@@ -39,6 +39,42 @@ class CRUDService:
         self.repository.remove(record_id)
 
 
+class UserService(CRUDService):
+    def __init__(self, repositories: Repositories):
+        super().__init__(repositories.users)
+        self.repositories = repositories
+
+    def _delete_user_dependents(self, repo, record_id: str) -> None:
+        if hasattr(repo, "delete_range"):
+            repo.delete_range({"user_id": record_id})
+            return
+        if hasattr(repo, "list_all"):
+            key = getattr(repo, "key", "id")
+            for item in repo.list_all({"user_id": record_id}):
+                item_id = item.get(key) or item.get("id")
+                if item_id:
+                    repo.remove(str(item_id))
+
+    def remove(self, record_id: str) -> list[str]:
+        user = self.repository.get(record_id)
+        if user.get("status") != "inactive":
+            raise AppError(
+                409,
+                "USER_MUST_BE_INACTIVE",
+                "Chỉ được xóa người dùng khi trạng thái là ngừng hoạt động (inactive).",
+            )
+        # Preserve access_logs history by detaching user_id (NULL) instead of deleting logs.
+        detached_log_ids: list[str] = []
+        if hasattr(self.repositories.logs, "detach_user"):
+            detached = self.repositories.logs.detach_user(record_id)
+            if isinstance(detached, list):
+                detached_log_ids = detached
+        self._delete_user_dependents(self.repositories.sessions, record_id)
+        self._delete_user_dependents(self.repositories.embeddings, record_id)
+        self.repository.remove(record_id)
+        return detached_log_ids
+
+
 class DeviceService(CRUDService):
     def create(self, values: dict):
         token = secrets.token_hex(32)
@@ -153,6 +189,29 @@ class DeletionHistoryService:
             self._save([])
         return {"cleared_count": count}
 
+    def detached_log_user_map(self) -> dict[str, dict]:
+        """Map detached access_log IDs back to the deleted user's name and code."""
+        with self._lock:
+            items = self._load()
+        mapping: dict[str, dict] = {}
+        for item in items:
+            if item.get("entity_type") != "user":
+                continue
+            snapshot = item.get("snapshot")
+            if not isinstance(snapshot, dict):
+                continue
+            log_ids = snapshot.get("detached_log_ids")
+            if not isinstance(log_ids, list) or not log_ids:
+                continue
+            info = {
+                "full_name": str(snapshot.get("full_name", "")).strip(),
+                "user_code": str(snapshot.get("user_code", "")).strip(),
+            }
+            for log_id in log_ids:
+                if log_id and str(log_id) not in mapping:
+                    mapping[str(log_id)] = info
+        return mapping
+
 
 class EmbeddingService:
     def __init__(self, repositories: Repositories, deletion_history: DeletionHistoryService | None = None):
@@ -248,12 +307,33 @@ class SessionService(CRUDService):
 
 
 class AccessLogService:
-    def __init__(self, repository: TableRepository, users_repo: TableRepository | None = None):
+    def __init__(
+        self,
+        repository: TableRepository,
+        users_repo: TableRepository | None = None,
+        deletion_history: DeletionHistoryService | None = None,
+    ):
         self.repository = repository
         self.users_repo = users_repo
+        self.deletion_history = deletion_history
 
     def list(self, options: dict):
-        return self.repository.list(options)
+        result = self.repository.list(options)
+        items = result.get("items") if isinstance(result, dict) else None
+        if (
+            self.deletion_history is not None
+            and isinstance(items, list)
+            and any(isinstance(item, dict) and not item.get("user_id") for item in items)
+        ):
+            log_user_map = self.deletion_history.detached_log_user_map()
+            for item in items:
+                if not isinstance(item, dict) or item.get("user_id"):
+                    continue
+                info = log_user_map.get(str(item.get("id", "")))
+                if info and info.get("full_name"):
+                    item["deleted_user_name"] = info["full_name"]
+                    item["deleted_user_code"] = info.get("user_code", "")
+        return result
 
     def get(self, record_id: str):
         return self.repository.get(record_id)
@@ -440,11 +520,11 @@ class AuthService:
 class Services:
     def __init__(self, repositories: Repositories, settings=None):
         self.deletion_history = DeletionHistoryService()
-        self.users = CRUDService(repositories.users)
+        self.users = UserService(repositories)
         self.devices = DeviceService(repositories.devices)
         self.embeddings = EmbeddingService(repositories, self.deletion_history)
         self.sessions = SessionService(repositories)
-        self.logs = AccessLogService(repositories.logs, repositories.users)
+        self.logs = AccessLogService(repositories.logs, repositories.users, self.deletion_history)
 
         self.auth = AuthService(settings)
 
