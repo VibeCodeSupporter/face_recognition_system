@@ -33,9 +33,9 @@ attendance_app/
 ├── main.py
 └── weights/
     ├── face_detection_yunet_2026may.onnx
-    ├── GhostFaceNet_W1.3_S1_ArcFace.onnx
     ├── 2.7_80x80_MiniFASNetV2.onnx
-    └── 4_0_0_80x80_MiniFASNetV1SE.onnx
+    |── 4_0_0_80x80_MiniFASNetV1SE.onnx
+    └── facelivtv2_l.onnx
 ```
 
 Set model paths in `.env` if the files are elsewhere. Relative model paths resolve from `attendance_app`. Grant the process permission to use the camera; set `CAMERA_INDEX` in `.env` to select a different camera.
@@ -44,7 +44,7 @@ Set model paths in `.env` if the files are elsewhere. Relative model paths resol
 
 `CameraManager` continuously captures frames and retains the newest frame instead of building a queue. `PreviewWorker` reads that newest frame independently and sends it to the GUI. Preview does not wait for detection, FAS, embedding, or gallery lookup. The green ROI is drawn by the GUI over the preview; the detector box is not drawn there.
 
-`FrameWorker` processes the newest available frame. If inference is slower than camera capture, intermediate frames are dropped. Thus the gates below run in order on each frame the worker processes, not necessarily every frame captured by the camera. The `Frame stats` log reports camera/worker rates, dropped frames, detector and recognition rates, embeddings, gate skips, outcomes, and per-stage average/maximum processing times in milliseconds. Timed stages include YuNet detection, ROI filtering, tracking, pose, quality, Silent-Face crop preparation/inference, alignment, GhostFaceNet embedding, and total worker-frame processing. Gallery search is timed separately because it runs after the embedding signal reaches the recognition controller.
+`FrameWorker` processes the newest available frame. If inference is slower than camera capture, intermediate frames are dropped. Thus the gates below run in order on each frame the worker processes, not necessarily every frame captured by the camera. The `Frame stats` log reports camera/worker rates, dropped frames, detector and recognition rates, embeddings, gate skips, outcomes, and per-stage average/maximum processing times in milliseconds. Timed stages include YuNet detection, ROI filtering, tracking, pose, quality, Silent-Face crop preparation/inference, alignment, the selected embedding model, and total worker-frame processing. Gallery search is timed separately because it runs after the embedding signal reaches the recognition controller.
 
 YuNet runs on the full camera frame. Its detections are mapped back to full-frame coordinates, then filtered to faces fully inside the inset center ROI. The pipeline proceeds only when exactly one such face remains. ByteTrack assigns temporary IDs across processed detections. The tracker does not smooth boxes or pose, and it does not verify identity across all five enrollment poses; it currently supports short-term continuity for UI guidance and registration state.
 
@@ -56,7 +56,7 @@ For each eligible processed frame:
 2. Estimate pose; reject the frame if it is outside recognition limits.
 3. Check face size/framing, sharpness, brightness, and quality pose limits; stop on failure.
 4. Run Silent-Face on the original, unaligned face crop; stop if classified as spoof.
-5. Align to 112×112, run GhostFaceNet, L2-normalize its 512-D vector, and search the FAISS gallery.
+5. Align to 112×112, run FaceLiVT, L2-normalize its 512-D vector, and search the FAISS gallery.
 
 Each failed gate ends that frame; the next processed frame starts again at detection. While gallery matching is pending, the worker skips new detection/inference. After a successful match, it also pauses recognition for `RECOGNITION_SUCCESS_COOLDOWN_SECONDS`; camera capture and preview continue.
 
@@ -68,7 +68,7 @@ Opening the registration page stops the recognition worker. The registration for
 
 The app captures one embedding for each pose in order: front, left, right, down, up. For each eligible processed frame it requires exactly one face in the ROI, checks the requested pose, then quality. A failed stage ends that frame and a later frame retries.
 
-After pose and quality pass, registration prepares the Silent-Face crop and the aligned 112×112 embedding image concurrently. It runs Silent-Face inference first; only a REAL result allows GhostFaceNet embedding inference. A spoof result does not run the embedding model. After an embedding is emitted, the current pose is captured once and the worker waits for the UI to advance to the next pose. Once all five samples are accepted, the service saves the employee and five aligned pose images locally for review. It L2-normalizes each sample vector, averages the five normalized vectors, and L2-normalizes the result. Only this single mean vector is stored in SQLite `face_embeddings` with pose `front` and added to the FAISS gallery. The local image folder still contains `front.png`, `left.png`, `right.png`, `down.png`, and `up.png`; `front.png` can be used as the representative image when a BE upload flow is added. Track IDs help reset in-progress state when a tracked face changes, but the app does not yet enforce that all five poses belong to the same person; this can be added later.
+After pose and quality pass, registration prepares the Silent-Face crop and the aligned 112×112 embedding image concurrently. It runs Silent-Face inference first; only a REAL result allows FaceLiVT embedding inference. A spoof result does not run the embedding model. After an embedding is emitted, the current pose is captured once and the worker waits for the UI to advance to the next pose. Once all five samples are accepted, the service saves the employee and five aligned pose images locally for review. It L2-normalizes each sample vector, averages the five normalized vectors, and L2-normalizes the result. Only this single mean vector is stored in SQLite `face_embeddings` with pose `front` and added to the FAISS gallery. The local image folder still contains `front.png`, `left.png`, `right.png`, `down.png`, and `up.png`; `front.png` can be used as the representative image when a BE upload flow is added. Track IDs help reset in-progress state when a tracked face changes, but the app does not yet enforce that all five poses belong to the same person; this can be added later.
 
 At startup, legacy databases are migrated to one `front` vector per employee: an existing `face_templates` mean is preferred, otherwise the available valid pose vectors are averaged. Old pose rows are removed and FAISS rebuilds from the migrated SQLite data.
 
@@ -84,11 +84,11 @@ The detector receives the BGR full-frame image resized so its longest side is 32
 
 For each configured model (currently scales 2.7 and 4.0, read from the filename), the app expands the YuNet box on the original BGR frame using Silent-Face `CropImage` geometry, without alignment, then resizes the crop to 80×80. The ONNX tensor is BGR, NCHW, float32 in the 0–255 range. The app softmaxes each model's three logits, averages the model probabilities, and treats class 1 as REAL. `FACE_ANTISPOOF_REAL_THRESHOLD` controls the minimum REAL probability.
 
-### GhostFaceNet embedding and matching
+### FaceLiVT embedding and matching
 
-The five YuNet landmarks align the original frame to a 112×112 face image. The aligned BGR image is converted to RGB and normalized with `(pixel - 127.5) * 0.0078125`. GhostFaceNet returns a 512-D vector, which the app L2-normalizes. Alignment pixels may differ slightly from the benchmark helper because the app uses OpenCV warp while that helper uses scikit-image.
+The five YuNet landmarks align the original frame to a 112x112 face image using the ArcFace five-point template. The aligned BGR image is converted to RGB, converted to float32, normalized with `(pixel / 255 - 0.5) / 0.5`, and transposed to NCHW. This matches the FaceLiVT reference inference preprocessing. FaceLiVTv2-L returns a 512-D vector, which the app L2-normalizes.
 
-FAISS `IndexFlatL2` searches exact squared-L2 distance; smaller values mean closer vectors. For normalized vectors, `cosine_similarity = 1 - squared_L2 / 2`. The threshold is deployment configuration, not a GhostFaceNet-provided constant. Each employee has one normalized mean vector in SQLite and FAISS, labeled `front`.
+FAISS `IndexFlatL2` searches exact squared-L2 distance; smaller values mean closer vectors. For normalized vectors, `cosine_similarity = 1 - squared_L2 / 2`. `FACE_MATCH_THRESHOLD` is deployment configuration and should be calibrated with the actual camera and enrollment workflow. Each employee has one normalized mean vector in SQLite and FAISS, labeled `front`.
 
 ## Quality, pose, tracker, and UI guidance
 
@@ -104,7 +104,7 @@ Logging is controlled separately from debug images:
 - `FRAME_DEBUG_SAVE_IMAGES=1` saves the actual camera and module input images under `data/pipeline_debug/`; each module folder is bounded to 50 images. The default is `0`.
 - Runtime `Frame stats` are written to the application log regardless of the CSV switch.
 
-The CSV includes frame ID, outcome, detection/track count, pose, quality and FAS status, scores, guidance, and errors. The saved module images help compare the exact inputs received by YuNet, quality, Silent-Face, and GhostFaceNet.
+The CSV includes frame ID, outcome, detection/track count, pose, quality and FAS status, scores, guidance, and errors. The saved module images help compare the exact inputs received by YuNet, quality, Silent-Face, and FaceLiVT.
 
 ## Configuration
 
@@ -116,7 +116,8 @@ The app loads `attendance_app/.env` at startup. Environment variables override f
 | `FACE_DETECTOR_MODEL` | YuNet ONNX model path. |
 | `FACE_DETECTOR_CONFIDENCE`, `FACE_DETECTOR_IOU` | YuNet score and NMS thresholds. |
 | `FACE_TRACKER_LOST_BUFFER` | ByteTrack lost-frame buffer. |
-| `FACE_EMBEDDING_MODEL` | GhostFaceNet ONNX model path. |
+| `FACE_EMBEDDER` | `facelivt_onnx` (the only supported embedding backend). |
+| `FACE_EMBEDDING_MODEL` | ONNX path for the model selected by `FACE_EMBEDDER`. For the bundled FaceLiVTv2-L, set `FACE_EMBEDDER=facelivt_onnx` and `FACE_EMBEDDING_MODEL=weights/facelivtv2_l.onnx`. |
 | `FACE_ANTISPOOF_MODEL` | Semicolon-separated Silent-Face ONNX paths; filenames encode crop scales. |
 | `FACE_ANTISPOOF_REAL_THRESHOLD` | Minimum fused class-1 REAL probability. |
 | `REGISTRATION_TOKEN` | Temporary local token required before the registration form is enabled; defaults to `123456`. |
@@ -132,13 +133,15 @@ The app loads `attendance_app/.env` at startup. Environment variables override f
 | `PIPELINE_CSV_LOG_ENABLED` | Enable per-frame CSV logs. |
 | `FRAME_DEBUG_SAVE_IMAGES` | Enable bounded module-input image dumps. |
 
+Changing embedding models makes old gallery vectors incompatible with new query vectors. After switching models, re-enroll users (or clear and repopulate the local gallery) before testing recognition. Tune `FACE_MATCH_THRESHOLD` for the selected model using your own camera data.
+
 ## Local data
 
 - `data/faces.sqlite3`: employee records and embeddings.
 - `data/faces.faiss`: persisted exact-L2 search index, rebuildable from SQLite.
 - `data/enrollments/<employee_id>/`: aligned enrollment images.
 - `data/pipeline_debug/frame_status.csv` and optional `pose_debug.csv`: per-frame diagnostics when CSV logging is enabled.
-- `data/pipeline_debug/camera/`, `yunet/`, `quality/`, `silentface/`, `ghostfacenet/`: bounded module-input images when image logging is enabled.
+- `data/pipeline_debug/camera/`, `yunet/`, `quality/`, `silentface/`, `facelivt/`: bounded module-input images when image logging is enabled.
 - `data/captures/`: default location for manually captured ROI images.
 
 The **Rebuild FAISS index** action rebuilds the index from SQLite; it does not delete enrollment records.
@@ -154,7 +157,7 @@ On Linux ARM, the project selects the ONNX Runtime CPU package. Use 64-bit Raspb
 | `main.py`, `run.bat` | App entry point and Windows launcher. |
 | `config/` | Environment-backed runtime settings. |
 | `camera/` | Camera capture, independent preview, and frame worker. |
-| `face/` | YuNet, tracking, quality, Silent-Face, alignment, and GhostFaceNet. |
+| `face/` | YuNet, tracking, quality, Silent-Face, alignment, and FaceLiVT. |
 | `recognition/` | Per-frame recognition flow and gallery lookup. |
 | `registration/` | Five-pose enrollment flow and persistence. |
 | `ui/` | PyQt pages, ROI preview, guidance, and result display. |

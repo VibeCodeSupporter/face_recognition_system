@@ -21,8 +21,8 @@ class FaceEmbedder(Protocol):
     def embed(self, aligned_rgb: np.ndarray) -> np.ndarray: ...
 
 
-class GhostFaceNetONNXEmbedder:
-    """GhostFaceNet ONNX adapter for the benchmark's 112x112 RGB model."""
+class FaceLiVTONNXEmbedder:
+    """FaceLiVT ONNX adapter for aligned 112x112 RGB faces."""
 
     INPUT_SIZE = (112, 112)
     EXPECTED_EMBEDDING_SIZE = 512
@@ -31,30 +31,28 @@ class GhostFaceNetONNXEmbedder:
         self.model_path = Path(model_path).expanduser().resolve()
         if not self.model_path.is_file():
             raise FileNotFoundError(
-                f"Face embedding ONNX file not found: {self.model_path}"
+                f"FaceLiVT ONNX file not found: {self.model_path}"
             )
         self.session = create_inference_session(self.model_path)
         inputs = self.session.get_inputs()
         outputs = self.session.get_outputs()
         if len(inputs) != 1 or len(outputs) != 1:
-            raise ValueError("GhostFaceNet ONNX must have one input and one output")
+            raise ValueError("FaceLiVT ONNX must have one input and one output")
         self.input = inputs[0]
         self.output = outputs[0]
-        input_shape = self.input.shape
-        if len(input_shape) != 4 or input_shape[1:] != [112, 112, 3]:
+
+        shape = self.input.shape
+        if len(shape) != 4 or shape[1] not in (3, "3") or shape[2:] != [112, 112]:
             raise ValueError(
-                "Expected GhostFaceNet NHWC input [batch,112,112,3], "
-                f"got {input_shape}"
+                "Expected FaceLiVT NCHW input [batch,3,112,112], "
+                f"got {shape}"
             )
         output_shape = self.output.shape
         if len(output_shape) != 2 or output_shape[-1] not in (
-            self.EXPECTED_EMBEDDING_SIZE,
-            "512",
-            None,
-            "None",
+            self.EXPECTED_EMBEDDING_SIZE, "512", None, "None"
         ):
             raise ValueError(
-                f"Expected a 512-dimensional embedding output, got {output_shape}"
+                f"Expected a 512-dimensional FaceLiVT output, got {output_shape}"
             )
 
     @property
@@ -64,19 +62,22 @@ class GhostFaceNetONNXEmbedder:
     def embed(self, aligned_rgb: np.ndarray) -> np.ndarray:
         image = np.asarray(aligned_rgb)
         if image.shape != (112, 112, 3):
-            raise ValueError(f"Expected aligned RGB image (112,112,3), got {image.shape}")
-        # Matches benchmark/GhostFaceNets preprocessing exactly.
-        tensor = (image.astype(np.float32) - 127.5) * 0.0078125
-        tensor = np.ascontiguousarray(tensor[None, ...])
+            raise ValueError(
+                f"Expected aligned RGB image (112,112,3), got {image.shape}"
+            )
+        # Matches FaceLiVT's reference inference: RGB float in [-1, 1], NCHW.
+        tensor = image.astype(np.float32) / 255.0
+        tensor = (tensor - 0.5) / 0.5
+        tensor = np.ascontiguousarray(tensor.transpose(2, 0, 1)[None, ...])
         vector = np.asarray(
             self.session.run([self.output.name], {self.input.name: tensor})[0],
             dtype=np.float32,
         ).reshape(-1)
         if vector.size != self.embedding_size or not np.isfinite(vector).all():
-            raise ValueError("GhostFaceNet returned an invalid embedding vector")
+            raise ValueError("FaceLiVT returned an invalid embedding vector")
         norm = float(np.linalg.norm(vector))
         if norm <= 1e-12:
-            raise ValueError("GhostFaceNet returned a zero-length embedding")
+            raise ValueError("FaceLiVT returned a zero-length embedding")
         return vector / norm
 
 
@@ -95,7 +96,7 @@ def align_face_rgb(
     landmarks: tuple[tuple[float, float, float], ...],
     *, frame_id: int | None = None,
 ) -> np.ndarray:
-    """Align a face to GhostFaceNet's 112x112 input and return RGB pixels."""
+    """Align a face to FaceLiVT's 112x112 input and return RGB pixels."""
     from face.alignment import align_face
 
     if not has_reliable_landmarks(landmarks):
@@ -104,7 +105,7 @@ def align_face_rgb(
         frame_bgr, [(point[0], point[1]) for point in landmarks], (112, 112)
     )
     if frame_id is not None:
-        save_module_input("ghostfacenet", frame_id, aligned_bgr, variant="aligned_112")
+        save_module_input("facelivt", frame_id, aligned_bgr, variant="aligned_112")
     aligned_rgb = cv2.cvtColor(aligned_bgr, cv2.COLOR_BGR2RGB)
     return aligned_rgb
 

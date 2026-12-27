@@ -154,8 +154,8 @@ class ApiClient:
         self,
         user_id: str,
         vector: list[float],
-        model_name: str = "GhostFaceNet",
-        version: str = "1.3",
+        model_name: str = "FaceLiVTv2-L",
+        version: str = "2",
     ) -> bool:
         url = f"{self.base_url}/api/v1/users/{user_id}/face-embedding"
         payload = {

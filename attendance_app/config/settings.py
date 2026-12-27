@@ -34,7 +34,7 @@ FACE_DETECTOR_CONFIDENCE = float(os.getenv("FACE_DETECTOR_CONFIDENCE", "0.50"))
 FACE_DETECTOR_IOU = float(os.getenv("FACE_DETECTOR_IOU", "0.50"))
 FACE_TRACKER_LOST_BUFFER = int(os.getenv("FACE_TRACKER_LOST_BUFFER", "30"))
 
-FACE_EMBEDDER_NAME = os.getenv("FACE_EMBEDDER", "ghostfacenet_onnx")
+FACE_EMBEDDER_NAME = os.getenv("FACE_EMBEDDER", "facelivt_onnx")
 _embedding_model_path = os.getenv("FACE_EMBEDDING_MODEL", "").strip()
 FACE_EMBEDDING_MODEL_PATH = (
     Path(_embedding_model_path).expanduser() if _embedding_model_path else None
