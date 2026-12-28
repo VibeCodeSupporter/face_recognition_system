@@ -94,7 +94,7 @@ class RecognitionPage(QWidget):
         title_block = QVBoxLayout()
         title = QLabel("Face recognition preview")
         title.setObjectName("pageTitle")
-        subtitle = QLabel("ONNX detection · GhostFaceNet embeddings · local FAISS search")
+        subtitle = QLabel("ONNX detection · FaceLiVT embeddings · local FAISS search")
         subtitle.setObjectName("mutedText")
         title_block.addWidget(title)
         title_block.addWidget(subtitle)
